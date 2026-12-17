@@ -71,6 +71,7 @@ button:disabled { opacity: .6; cursor: wait; }
 button.pequeno { padding: 3px 9px; font-size: 12px; }
 
 .acoes { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
+.acoes .espaco { flex: 1; }
 .grelha2 .acoes, .grelha5 .acoes { margin-top: 0; }
 
 .tabela { width: 100%; border-collapse: collapse; background: #fff; font-size: 13px; }

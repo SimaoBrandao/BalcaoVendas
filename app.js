@@ -329,12 +329,13 @@ function adicionarLinha(l = {}) {
 }
 $("#btnAddLinha").addEventListener("click", () => adicionarLinha());
 
-const chkSimular = $('#formCriar [name="simular"]');
-chkSimular.addEventListener("change", () => ($("#btnCriar").textContent = chkSimular.checked ? "Simular" : "Criar no ERP"));
-
+// «Gravar venda»: grava no PRIMAVERA (uma referência já usada é sempre recusada).
 $("#formCriar").addEventListener("submit", async (e) => {
   e.preventDefault();
+  const botao = $("#btnGravar");
   const pedido = dadosForm(e.target);
+  pedido.simular = false;
+  pedido.rejeitarReferenciaDuplicada = true;
   delete pedido.quantidade;
   if (pedido.entidade === "__novo__") {
     const nc = {};
@@ -356,16 +357,16 @@ $("#formCriar").addEventListener("submit", async (e) => {
   const novos = $$("#tabLinhas input.artigo-novo").map((i) => i.value.trim());
   const extra = (pedido.cliente ? `\n• Cria o cliente ${pedido.cliente.nome}.` : "") + (novos.length ? `\n• Cria os artigos: ${novos.join(", ")}.` : "");
   if (!pedido.simular &&
-      !confirm(`Vai CRIAR um documento ${pedido.tipoDoc} no ERP para o cliente ${pedido.cliente ? pedido.cliente.nome : pedido.entidade}.${extra}\n\nO número fica atribuído e só pode ser anulado, não apagado. Continuar?`)) return;
+      !confirm(`Vai GRAVAR uma venda ${pedido.tipoDoc} no PRIMAVERA para o cliente ${pedido.cliente ? pedido.cliente.nome : pedido.entidade}.${extra}\n\nO número fica atribuído e só pode ser anulado, não apagado. Continuar?`)) return;
 
-  await ocupado($("#btnCriar"), async () => {
+  await ocupado(botao, async () => {
     try {
       const doc = await api("/api/documentos-venda", { metodo: "POST", corpo: pedido });
       const c = doc.criados;
       const textoCriados = c ? [c.cliente ? `cliente ${c.cliente}` : "", c.artigos?.length ? `artigos ${c.artigos.join(", ")}` : ""].filter(Boolean).join(" e ") : "";
       $("#resCriar").innerHTML =
         (doc.simulado ? mensagem("aviso", "Simulação: nada foi gravado no ERP.", textoCriados ? `Seriam criados: ${textoCriados}.` : "")
-                      : mensagem("ok", `Documento ${doc.documento} criado.`, textoCriados ? `Criados no PRIMAVERA: ${textoCriados}.` : "")) +
+                      : mensagem("ok", `Venda gravada: ${doc.documento}.`, textoCriados ? `Criados no PRIMAVERA: ${textoCriados}.` : "")) +
         renderDocumento(doc);
       ligarAcoesDocumento($("#resCriar"), doc);
     } catch (err) { mostrarErro("#resCriar", err); }
