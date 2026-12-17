@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Balcão de Vendas · PRIMAVERA</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topo">
+    <div class="marca">Balcão de Vendas <span>PRIMAVERA · ambiente de testes</span></div>
+    <div id="estadoLigacao" class="estado desligado" title="Estado da ligação">Desligado</div>
+  </header>
+
+  <div class="layout">
+    <nav class="menu" id="menu">
+      <button data-vista="ligacao" class="ativo">Ligação</button>
+      <button data-vista="criar">Criar documento</button>
+      <button data-vista="documentos">Documentos</button>
+      <button data-vista="resumos">Resumos de vendas</button>
+      <button data-vista="explorador">Explorador de vendas</button>
+      <button data-vista="clientes">Clientes</button>
+    </nav>
+
+    <main>
+      <!-- LIGAÇÃO -->
+      <section id="vista-ligacao" class="vista ativa">
+        <h1>Ligação à API</h1>
+        <p class="nota">A chave fica apenas neste browser e é enviada só para o endereço indicado. Com «Lembrar» ligado, ao voltar à página a ligação é retomada sem escrever a chave; se o endereço do túnel mudar, basta alterar o endereço. Para testes, use uma chave com as permissões mínimas.</p>
+        <form id="formLigacao" class="cartao grelha2">
+          <label>Endereço da API
+            <input id="apiUrl" type="url" placeholder="http://localhost:9010" required>
+          </label>
+          <label>Chave (X-Api-Key)
+            <input id="apiChave" type="password" autocomplete="off" required>
+          </label>
+          <label class="check"><input id="lembrarChave" type="checkbox" checked> Lembrar a ligação neste browser (volta a ligar sozinho)</label>
+          <div class="acoes"><button type="submit" class="primario">Ligar</button> <button type="button" id="btnEsquecer">Esquecer chave</button></div>
+        </form>
+        <div id="resLigacao"></div>
+      </section>
+
+      <!-- CRIAR DOCUMENTO -->
+      <section id="vista-criar" class="vista">
+        <h1>Criar documento de venda</h1>
+        <form id="formCriar" class="cartao">
+          <div class="grelha4">
+            <label>Tipo de documento <select name="tipoDoc" data-tipos required><option value="FA">FA</option></select></label>
+            <label>Série predefinida <input id="serieCriar" readonly tabindex="-1" class="bloqueado" placeholder="a obter…"><small class="escolhido" id="serieCriarInfo"></small></label>
+            <label>Cliente <select name="entidade" data-clientes required></select></label>
+            <label>Data <input name="dataDoc" type="date"></label>
+            <label>Referência <input name="referencia"></label>
+            <label>Cond. pagamento <input id="condPagInfo" readonly tabindex="-1" class="bloqueado" placeholder="do cliente"><small class="escolhido" id="pagamentoInfo"></small></label>
+            <label>Modo pagamento <input id="modoPagInfo" readonly tabindex="-1" class="bloqueado" placeholder="do cliente"></label>
+          </div>
+          <label>Observações <textarea name="observacoes" rows="2"></textarea></label>
+
+          <fieldset id="novoCliente" class="novo" hidden>
+            <legend>Novo cliente — é criado no PRIMAVERA antes do documento</legend>
+            <button type="button" id="btnFecharNovoCliente" class="fechar" title="Fechar e escolher um cliente existente" aria-label="Fechar">✕</button>
+            <div class="grelha4">
+              <label>Código <input data-nc="codigo" placeholder="(automático)" maxlength="12"></label>
+              <label>Nome <input data-nc="nome" maxlength="50"></label>
+              <label>NIF <input data-nc="numContribuinte" maxlength="20"></label>
+              <label>Telefone <input data-nc="telefone"></label>
+              <label>Morada <input data-nc="morada"></label>
+              <label>Localidade <input data-nc="localidade"></label>
+              <label>Código postal <input data-nc="codigoPostal"></label>
+              <label>Email <input data-nc="email" type="email"></label>
+            </div>
+            <p class="nota">Se o NIF já pertencer a um cliente, é usado esse cliente. A moeda e as condições de pagamento vêm do PRIMAVERA.</p>
+          </fieldset>
+
+          <h2>Linhas</h2>
+          <p class="nota">Um artigo que não exista é criado no PRIMAVERA com a descrição, o preço e a unidade da linha (a descrição é obrigatória).</p>
+          <table class="tabela" id="tabLinhas">
+            <thead><tr><th>Artigo</th><th>Descrição</th><th class="num">Quantidade</th><th class="num">Preço unit.</th><th class="num">Desconto %</th><th>Armazém</th><th></th></tr></thead>
+            <tbody></tbody>
+          </table>
+          <button type="button" id="btnAddLinha">+ Adicionar linha</button>
+
+          <div class="acoes">
+            <label class="check"><input name="simular" type="checkbox" checked> Simular (só calcula, não grava no ERP)</label>
+            <label class="check"><input name="rejeitarReferenciaDuplicada" type="checkbox" checked> Rejeitar referência duplicada</label>
+            <button type="submit" class="primario" id="btnCriar">Simular</button>
+          </div>
+        </form>
+        <div id="resCriar"></div>
+      </section>
+
+      <!-- DOCUMENTOS -->
+      <section id="vista-documentos" class="vista">
+        <h1>Consultar documento</h1>
+        <form id="formDoc" class="cartao grelha5">
+          <label>Tipo <select name="tipoDoc" data-tipos required><option value="FA">FA</option></select></label>
+          <label>Série <input name="serie" required></label>
+          <label>Número <input name="numDoc" type="number" min="1" required></label>
+          <label>Filial <input name="filial" value="000"></label>
+          <div class="acoes"><button type="submit" class="primario">Consultar</button></div>
+        </form>
+        <div id="resDoc"></div>
+      </section>
+
+      <!-- RESUMOS -->
+      <section id="vista-resumos" class="vista">
+        <h1>Resumos de vendas</h1>
+        <form id="formResumo" class="cartao grelha5">
+          <label>Agrupar por
+            <select name="agrupamento">
+              <option value="total">Total</option><option value="dia">Dia</option><option value="mes" selected>Mês</option>
+              <option value="ano">Ano</option><option value="cliente">Cliente</option><option value="artigo">Artigo</option>
+              <option value="familia">Família</option><option value="vendedor">Vendedor</option><option value="tipodoc">Tipo de documento</option>
+              <option value="serie">Série</option><option value="filial">Filial</option><option value="zona">Zona</option>
+            </select>
+          </label>
+          <label>Data inicial <input name="dataInicial" type="date"></label>
+          <label>Data final <input name="dataFinal" type="date"></label>
+          <label>Tipos de doc. <input name="tiposDoc" placeholder="ex.: FA,FR,NC"></label>
+          <label>Top <input name="top" type="number" value="20" min="1" max="5000"></label>
+          <div class="acoes"><button type="submit" class="primario">Ver resumo</button></div>
+        </form>
+        <div id="resResumo"></div>
+      </section>
+
+      <!-- EXPLORADOR -->
+      <section id="vista-explorador" class="vista">
+        <h1>Explorador de vendas</h1>
+        <form id="formExplorador" class="cartao grelha5">
+          <label>Ver
+            <select name="modo"><option value="documentos">Documentos</option><option value="linhas">Linhas</option></select>
+          </label>
+          <label>Data inicial <input name="dataInicial" type="date"></label>
+          <label>Data final <input name="dataFinal" type="date"></label>
+          <label>Tipos de doc. <input name="tiposDoc" placeholder="ex.: FA,FR"></label>
+          <label>Séries <input name="series"></label>
+          <label>Cliente <select name="entidade" data-clientes data-todos></select></label>
+          <label>Nome contém <input name="nome"></label>
+          <label>NIF <input name="numContribuinte"></label>
+          <label>Artigo <input name="artigo" list="dlArtigos" autocomplete="off" data-pesquisa="artigos"></label>
+          <label>Estado
+            <select name="estado"><option value="todos">Todos</option><option value="ativos">Ativos</option><option value="anulados">Anulados</option></select>
+          </label>
+          <label>Por página <input name="tamanhoPagina" type="number" value="25" min="1" max="500"></label>
+          <div class="acoes"><button type="submit" class="primario">Pesquisar</button></div>
+        </form>
+        <div id="resExplorador"></div>
+      </section>
+
+      <!-- CLIENTES -->
+      <section id="vista-clientes" class="vista">
+        <h1>Clientes</h1>
+        <form id="formCliente" class="cartao grelha2">
+          <label>Cliente <select name="codigo" data-clientes required></select></label>
+          <div class="acoes"><button type="submit" class="primario">Consultar</button></div>
+        </form>
+
+        <h2>Importar cliente a partir de um documento</h2>
+        <form id="formImportar" class="cartao grelha5">
+          <label>Tipo <select name="tipoDoc" data-tipos required><option value="FA">FA</option></select></label>
+          <label>Série <input name="serie" required></label>
+          <label>Número <input name="numDoc" type="number" min="1" required></label>
+          <label>Filial <input name="filial" value="000"></label>
+          <label>Código a atribuir <input name="codigoCliente" placeholder="(automático)"></label>
+          <label class="check"><input name="simular" type="checkbox" checked> Simular (não cria)</label>
+          <div class="acoes"><button type="submit" class="primario">Importar</button></div>
+        </form>
+        <div id="resCliente"></div>
+      </section>
+    </main>
+  </div>
+
+  <dialog id="dlgAnular">
+    <form method="dialog" id="formAnular">
+      <h2>Anular <span id="anularDoc"></span></h2>
+      <p class="aviso">A anulação é definitiva e fica registada no ERP.</p>
+      <label>Motivo <input name="motivo" placeholder="(motivo por omissão da API)"></label>
+      <label>Observações <textarea name="observacoes" rows="2"></textarea></label>
+      <div class="acoes"><button value="cancelar" formnovalidate>Cancelar</button> <button value="ok" class="perigo">Anular documento</button></div>
+    </form>
+  </dialog>
+
+  <datalist id="dlArtigos"></datalist>
+
+  <div id="toast" class="toast" hidden></div>
+  <script src="app.js"></script>
+</body>
+</html>
