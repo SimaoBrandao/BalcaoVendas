@@ -17,10 +17,10 @@
     <nav class="menu" id="menu">
       <button data-vista="ligacao" class="ativo">Ligação</button>
       <button data-vista="criar">Criar documento</button>
-      <button data-vista="documentos">Documentos</button>
+      <button data-vista="clientes">Clientes</button>
+      <button data-vista="artigos">Artigos</button>
       <button data-vista="resumos">Resumos de vendas</button>
       <button data-vista="explorador">Explorador de vendas</button>
-      <button data-vista="clientes">Clientes</button>
     </nav>
 
     <main>
@@ -51,8 +51,6 @@
             <label>Cliente <select name="entidade" data-clientes required></select></label>
             <label>Data <input name="dataDoc" type="date"></label>
             <label>Referência <input name="referencia"></label>
-            <label>Cond. pagamento <input id="condPagInfo" readonly tabindex="-1" class="bloqueado" placeholder="do cliente"><small class="escolhido" id="pagamentoInfo"></small></label>
-            <label>Modo pagamento <input id="modoPagInfo" readonly tabindex="-1" class="bloqueado" placeholder="do cliente"></label>
           </div>
           <label>Observações <textarea name="observacoes" rows="2"></textarea></label>
 
@@ -69,19 +67,6 @@
           </div>
         </form>
         <div id="resCriar"></div>
-      </section>
-
-      <!-- DOCUMENTOS -->
-      <section id="vista-documentos" class="vista">
-        <h1>Consultar documento</h1>
-        <form id="formDoc" class="cartao grelha5">
-          <label>Tipo <select name="tipoDoc" data-tipos required><option value="FA">FA</option></select></label>
-          <label>Série <input name="serie" required></label>
-          <label>Número <input name="numDoc" type="number" min="1" required></label>
-          <label>Filial <input name="filial" value="000"></label>
-          <div class="acoes"><button type="submit" class="primario">Consultar</button></div>
-        </form>
-        <div id="resDoc"></div>
       </section>
 
       <!-- RESUMOS -->
@@ -119,7 +104,7 @@
           <label>Cliente <select name="entidade" data-clientes data-todos></select></label>
           <label>Nome contém <input name="nome"></label>
           <label>NIF <input name="numContribuinte"></label>
-          <label>Artigo <input name="artigo" list="dlArtigos" autocomplete="off" data-pesquisa="artigos"></label>
+          <label>Artigo <select name="artigo" data-artigos></select></label>
           <label>Estado
             <select name="estado"><option value="todos">Todos</option><option value="ativos">Ativos</option><option value="anulados">Anulados</option></select>
           </label>
@@ -131,14 +116,49 @@
 
       <!-- CLIENTES -->
       <section id="vista-clientes" class="vista">
-        <h1>Clientes</h1>
-        <form id="formCliente" class="cartao grelha2">
-          <label>Cliente <select name="codigo" data-clientes required></select></label>
-          <div class="acoes"><button type="submit" class="primario">Consultar</button></div>
+        <h1>Cadastrar cliente</h1>
+        <p class="nota">POST /api/clientes (permissão «clientes»). Só cria: um código ou NIF que já exista é recusado. Campos vazios usam os valores por omissão da API.</p>
+        <form id="formCliente" class="cartao">
+          <div class="grelha4">
+            <label>Código <input name="cliente" placeholder="(automático)" maxlength="12"></label>
+            <label>Nome <input name="nome" maxlength="50" required></label>
+            <label>NIF <input name="numContribuinte" maxlength="20"></label>
+            <label>Telefone <input name="telefone"></label>
+            <label>Morada <input name="morada"></label>
+            <label>Localidade <input name="localidade"></label>
+            <label>Código postal <input name="codigoPostal"></label>
+            <label>Email <input name="email" type="email"></label>
+          </div>
+          <div class="acoes">
+            <label class="check"><input name="simular" type="checkbox" checked> Simular (não grava)</label>
+            <span class="espaco"></span>
+            <button type="submit" class="primario">Gravar cliente</button>
+          </div>
         </form>
-
         <div id="resCliente"></div>
       </section>
+
+      <!-- ARTIGOS -->
+      <section id="vista-artigos" class="vista">
+        <h1>Cadastrar artigo</h1>
+        <p class="nota">POST /api/artigos (permissão «artigos»). Só cria: um código que já exista é recusado. O preço é gravado como PVP1 sem IVA, na moeda base.</p>
+        <form id="formArtigo" class="cartao">
+          <div class="grelha4">
+            <label>Código <input name="artigo" maxlength="48" required></label>
+            <label>Descrição <input name="descricao" maxlength="50" required></label>
+            <label>Unidade <input name="unidade" placeholder="UN (omissão)"></label>
+            <label>Código IVA <input name="codIva" placeholder="14 (omissão)"></label>
+            <label>Preço unit. <input name="precoUnitario" type="number" step="any" min="0"></label>
+          </div>
+          <div class="acoes">
+            <label class="check"><input name="simular" type="checkbox" checked> Simular (não grava)</label>
+            <span class="espaco"></span>
+            <button type="submit" class="primario">Gravar artigo</button>
+          </div>
+        </form>
+        <div id="resArtigo"></div>
+      </section>
+
     </main>
   </div>
 
@@ -152,7 +172,6 @@
     </form>
   </dialog>
 
-  <datalist id="dlArtigos"></datalist>
 
   <div id="toast" class="toast" hidden></div>
   <script src="app.js"></script>

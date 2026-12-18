@@ -100,7 +100,9 @@ async function api(caminho, { metodo = "GET", corpo, query, binario = false } = 
   return json;
 }
 
-// ---------- Clientes de teste (fixos) ----------
+// ---------- Clientes e artigos de teste (fixos) ----------
+// A API não lista clientes nem artigos: o sistema que a consome envia os seus códigos.
+// Para testar, o Balcão traz aqui os clientes e artigos da empresa de testes (FAPI).
 // Clientes de teste do FAPI que a consola permite escolher. Só se pode selecionar um destes.
 const CLIENTES_TESTE = [
   { codigo: "C1", nome: "CLIENTE 1" },
@@ -108,77 +110,42 @@ const CLIENTES_TESTE = [
   { codigo: "C4", nome: "CLIENTE 4" },
   { codigo: "C5", nome: "CLIENTE 5" },
   { codigo: "C00001", nome: "CLIENTE TESTE API, LDA" },
+  { codigo: "C00002", nome: "CLIENTE TESTE API 2" },
 ];
 
-function preencherClientes() {
-  const opcoes = CLIENTES_TESTE.map((c) => `<option value="${esc(c.codigo)}">${esc(c.codigo)} - ${esc(c.nome)}</option>`).join("");
-  for (const sel of $$("select[data-clientes]"))
-    sel.innerHTML = (sel.hasAttribute("data-todos") ? '<option value="">(todos)</option>' : "") + opcoes;
-}
+// Artigos de teste do FAPI (código, descrição e preço de venda PVP1 em AKZ).
+const ARTIGOS_TESTE = [
+  { artigo: "A1", descricao: "ARTIGO 1", preco: 434259.10 },
+  { artigo: "A2", descricao: "ARTIGO 2", preco: 607962.74 },
+  { artigo: "A3", descricao: "ARTIGO 3", preco: 825092.29 },
+  { artigo: "PV10", descricao: "Implementação do Primavera v10", preco: 93.10 },
+  { artigo: "PV10.", descricao: "IMPLEMENTAÇÃO PRIMAVERA V10 (CBL+ RH)", preco: 93.10 },
+  { artigo: "RV10", descricao: "Renovação Anual", preco: 93.10 },
+  { artigo: "SN001", descricao: "CEM II/ A-L42,5N GRANEL", preco: 133.77 },
+  { artigo: "SN002", descricao: "CEM II/ B-L32.5N SACOS 50kg", preco: 6.14 },
+  { artigo: "TESTE-API-01", descricao: "Artigo de teste da API", preco: 1500 },
+  { artigo: "SV10", descricao: "Suporte técnico Online - Primavera v10 (Valor Mínimo)", preco: 21.91 },
+  { artigo: "V10", descricao: "Instalação + Licença (CBL+ RH)", preco: 93.10 },
+  { artigo: "YSK", descricao: "Adiantamento", preco: 0 },
+];
 
-// Condição e modo de pagamento: vêm da ficha do cliente no PRIMAVERA (só leitura, não são enviados).
-// Se o cliente não os tiver, a API usa os valores por omissão.
-async function atualizarPagamento() {
-  const codigo = $('#formCriar [name="entidade"]').value;
-  const cond = $("#condPagInfo"), modo = $("#modoPagInfo"), info = $("#pagamentoInfo");
-  cond.value = modo.value = info.textContent = "";
-  if (!codigo || !cfg.url || !cfg.chave) return;
-  try {
-    const p = (await api(`/api/clientes/${encodeURIComponent(codigo)}`)).pagamento;
-    if ($('#formCriar [name="entidade"]').value !== codigo) return; // entretanto escolheu outro cliente
-    cond.value = [p.condPag, p.condPagDescricao].filter(Boolean).join(" - ");
-    modo.value = [p.modoPag, p.modoPagDescricao].filter(Boolean).join(" - ");
-    info.textContent = p.porOmissao ? "valores por omissão (o cliente não os tem)" : "";
-    info.style.color = p.porOmissao ? "var(--aviso)" : "";
-  } catch (err) {
-    info.textContent = err.message;
-    info.style.color = "var(--erro)";
+// Ao voltar a preencher (ex.: depois de cadastrar), mantém o que estava escolhido.
+function preencherArtigos() {
+  for (const sel of $$("select[data-artigos]")) {
+    const atual = sel.value;
+    sel.innerHTML = '<option value="">(todos)</option>' +
+      ARTIGOS_TESTE.map((a) => `<option value="${esc(a.artigo)}">${esc(a.artigo)} - ${esc(a.descricao)}</option>`).join("");
+    sel.value = atual;
   }
 }
 
-$('#formCriar [name="entidade"]').addEventListener("change", atualizarPagamento);
-
-
-// ---------- Listas de escolha (artigos do ERP) ----------
-// Os códigos e nomes vêm do PRIMAVERA: o utilizador escreve parte do código, nome ou NIF e escolhe da lista.
-const cache = { clientes: new Map(), artigos: new Map() };
-
-function ligarPesquisa(input) {
-  const tipo = input.dataset.pesquisa;
-  const lista = $("#dlArtigos");
-  const legenda = input.parentElement.querySelector("[data-escolhido]");
-  let temporizador, ultimo = null;
-
-  const mostrarEscolhido = () => {
-    const r = cache[tipo].get(input.value.trim().toUpperCase());
-    if (legenda) legenda.textContent = r ? (r.nome || r.descricao) : "";
-    input.dispatchEvent(new CustomEvent("escolhido", { detail: r || null }));
-  };
-
-  input.addEventListener("input", () => {
-    mostrarEscolhido();
-    clearTimeout(temporizador);
-    const texto = input.value.trim();
-    if (texto.length < 1 || texto === ultimo) return;
-    temporizador = setTimeout(async () => {
-      ultimo = texto;
-      try {
-        const itens = await api(`/api/${tipo}`, { query: { pesquisa: texto, top: 20 } });
-        lista.innerHTML = itens.map((i) => {
-          const codigo = i.cliente ?? i.artigo;
-          cache[tipo].set(String(codigo).toUpperCase(), i);
-          const rotulo = tipo === "clientes"
-            ? `${i.nome}${i.numContribuinte ? " · NIF " + i.numContribuinte : ""}`
-            : `${i.descricao}${i.preco ? " · " + num(i.preco) + " " + i.moeda : ""}`;
-          return `<option value="${esc(codigo)}">${esc(rotulo)}</option>`;
-        }).join("");
-        mostrarEscolhido();
-        if (texto === input.value.trim())
-          input.dispatchEvent(new CustomEvent("pesquisado", { detail: cache[tipo].get(texto.toUpperCase()) || null }));
-      } catch { /* sem ligação: a lista fica vazia */ }
-    }, 250);
-  });
-  input.addEventListener("change", mostrarEscolhido);
+function preencherClientes() {
+  const opcoes = CLIENTES_TESTE.map((c) => `<option value="${esc(c.codigo)}">${esc(c.codigo)} - ${esc(c.nome)}</option>`).join("");
+  for (const sel of $$("select[data-clientes]")) {
+    const atual = sel.value;
+    sel.innerHTML = (sel.hasAttribute("data-todos") ? '<option value="">(todos)</option>' : "") + opcoes;
+    if (atual) sel.value = atual;
+  }
 }
 
 // ---------- Navegação ----------
@@ -200,7 +167,6 @@ async function testarLigacao() {
   const r = await api("/api/estado");
   estadoLigacao("ligado", `${r.empresa.codigo} · ${r.sistema ?? ""}`);
   carregarTiposDocumento();
-  atualizarPagamento();
   return r;
 }
 
@@ -216,38 +182,32 @@ async function carregarTiposDocumento() {
     sel.innerHTML = html;
     sel.value = tipos.some((t) => t.documento === atual) ? atual : (tipos.some((t) => t.documento === "FA") ? "FA" : tipos[0]?.documento ?? "");
   }
-  for (const f of ["#formCriar", "#formDoc"]) atualizarSerie($(f));
+  atualizarSerie($("#formCriar"));
 }
 
 // Série predefinida no PRIMAVERA para o tipo e a data.
-// Na criação é só informativa e não é enviada: a API usa sempre a série predefinida do ERP.
-// Na consulta serve de valor inicial (pode consultar documentos de outras séries).
+// É só informativa e não é enviada: a API usa sempre a série predefinida do ERP.
 async function atualizarSerie(form) {
   const tipo = $('[name="tipoDoc"]', form).value;
-  const dataDoc = $('[name="dataDoc"]', form)?.value;
-  const campo = form.id === "formCriar" ? $("#serieCriar") : $('[name="serie"]', form);
-  const info = form.id === "formCriar" ? $("#serieCriarInfo") : null;
+  const dataDoc = $('[name="dataDoc"]', form).value;
+  const campo = $("#serieCriar"), info = $("#serieCriarInfo");
   if (!tipo) return;
   try {
     const r = await api(`/api/documentos-venda/tipos/${encodeURIComponent(tipo)}/serie-predefinida`, { query: { data: dataDoc } });
     campo.value = r.serie;
-    if (info) {
-      info.textContent = r.aviso || (r.descricao && r.descricao !== r.serie ? r.descricao : "");
-      info.style.color = r.aviso ? "var(--erro)" : "";
-    }
+    info.textContent = r.aviso || (r.descricao && r.descricao !== r.serie ? r.descricao : "");
+    info.style.color = r.aviso ? "var(--erro)" : "";
   } catch (err) {
-    if (form.id === "formCriar") {
-      campo.value = "";
-      info.textContent = err.message;
-      info.style.color = "var(--erro)";
-    }
+    campo.value = "";
+    info.textContent = err.message;
+    info.style.color = "var(--erro)";
   }
 }
 
-for (const f of ["#formCriar", "#formDoc"]) {
-  const form = $(f);
+{
+  const form = $("#formCriar");
   $('[name="tipoDoc"]', form).addEventListener("change", () => atualizarSerie(form));
-  $('[name="dataDoc"]', form)?.addEventListener("change", () => atualizarSerie(form));
+  $('[name="dataDoc"]', form).addEventListener("change", () => atualizarSerie(form));
 }
 
 $("#formLigacao").addEventListener("submit", async (e) => {
@@ -276,13 +236,13 @@ $("#btnEsquecer").addEventListener("click", () => {
 });
 
 // ---------- Criar documento ----------
-// Combobox de artigos: lista os artigos do ERP (filtrada pelo texto) e, ao escolher, preenche a descrição e o preço.
+// Combobox de artigos: lista os artigos de teste (filtrada pelo texto) e, ao escolher, preenche a descrição e o preço.
 function ligarComboArtigo(tr) {
   const input = $('[name="artigo"]', tr);
   const lista = $(".combo-lista", tr);
   const desc = $('[name="descricao"]', tr);
   const preco = $('[name="precoUnitario"]', tr);
-  let itens = [], ativo = -1, temporizador, pedido = 0;
+  let itens = [], ativo = -1;
   let preenchido = { descricao: "", preco: "" };   // valores postos pela escolha (para os limpar se o artigo mudar)
 
   const fechar = () => { lista.hidden = true; input.setAttribute("aria-expanded", "false"); ativo = -1; };
@@ -312,24 +272,16 @@ function ligarComboArtigo(tr) {
   };
   const escolher = (a) => {
     input.value = a.artigo;
-    cache.artigos.set(String(a.artigo).toUpperCase(), a);
     preencher(a);
     fechar();
     $('[name="quantidade"]', tr).focus();
   };
   const pesquisar = (texto) => {
-    clearTimeout(temporizador);
-    temporizador = setTimeout(async () => {
-      const n = ++pedido;
-      try {
-        const r = await api("/api/artigos", { query: { pesquisa: texto, top: 30 } });
-        if (n !== pedido) return;   // resposta antiga
-        itens = r;
-        itens.forEach((a) => cache.artigos.set(String(a.artigo).toUpperCase(), a));
-        if (document.activeElement === input) desenhar();
-      } catch { if (n === pedido) { itens = []; fechar(); } }
-    }, texto ? 250 : 0);
+    const t = texto.toUpperCase();
+    itens = ARTIGOS_TESTE.filter((a) => !t || a.artigo.toUpperCase().includes(t) || a.descricao.toUpperCase().includes(t));
+    desenhar();
   };
+  const procurar = (codigo) => ARTIGOS_TESTE.find((a) => a.artigo.toUpperCase() === codigo.toUpperCase());
 
   input.addEventListener("focus", () => pesquisar(input.value.trim()));
   input.addEventListener("input", () => {
@@ -354,7 +306,7 @@ function ligarComboArtigo(tr) {
     if (document.activeElement === input) return;
     fechar();
     // Código escrito à mão que corresponde a um artigo: preenche como se tivesse sido escolhido.
-    const a = cache.artigos.get(input.value.trim().toUpperCase());
+    const a = procurar(input.value.trim());
     if (a && !desc.value && !preco.value) preencher(a);
   }, 150));
   // mousedown (não click) para escolher antes do blur do input
@@ -515,35 +467,6 @@ function abrirAnular(doc, raiz) {
   };
 }
 
-// ---------- Consultar documento ----------
-async function mostrarDocumento(promessa, botao) {
-  await ocupado(botao, async () => {
-    try {
-      const doc = await promessa();
-      $("#resDoc").innerHTML = renderDocumento(doc);
-      ligarAcoesDocumento($("#resDoc"), doc);
-    } catch (err) { mostrarErro("#resDoc", err); }
-  });
-}
-
-$("#formDoc").addEventListener("submit", (e) => {
-  e.preventDefault();
-  const f = dadosForm(e.target);
-  mostrarDocumento(() => api(`/api/documentos-venda/${encodeURIComponent(f.tipoDoc)}/${encodeURIComponent(f.serie)}/${encodeURIComponent(f.numDoc)}`,
-    { query: { filial: f.filial } }), e.submitter);
-});
-
-// Abre um documento (ex.: a partir do explorador) preenchendo o tipo, a série e o número.
-function abrirDocumento(tipoDoc, serie, numDoc, filial) {
-  irPara("documentos");
-  const f = $("#formDoc");
-  $('[name="tipoDoc"]', f).value = tipoDoc;
-  $('[name="serie"]', f).value = serie;
-  $('[name="numDoc"]', f).value = numDoc;
-  $('[name="filial"]', f).value = filial || "000";
-  f.requestSubmit($('button[type="submit"]', f));
-}
-
 // ---------- Resumos ----------
 function kpis(t, moeda) {
   if (!t) return "";
@@ -597,7 +520,7 @@ async function pesquisarExplorador(pagina, botao) {
       const r = await api(`/api/vendas/explorador/${modo}`, { query });
       const cols = colunasExplorador[modo];
       const corpo = r.itens.map((i) => {
-        return `<tr data-doc="${esc(JSON.stringify([i.tipoDoc, i.serie, i.numDoc, i.filial]))}" style="cursor:pointer" title="Abrir documento">${cols.map(([k, , f]) => {
+        return `<tr>${cols.map(([k, , f]) => {
           if (k === "anulado") return `<td>${i.anulado ? '<span class="etiqueta anulado">Anulado</span>' : '<span class="etiqueta ativo">Ativo</span>'}</td>`;
           return `<td class="${f === num ? "num" : ""}">${f ? f(i[k]) : esc(i[k])}</td>`;
         }).join("")}</tr>`;
@@ -615,32 +538,55 @@ async function pesquisarExplorador(pagina, botao) {
           </div>` : mensagem("aviso", "Nenhum resultado.")}`;
 
       $$("[data-pag]", $("#resExplorador")).forEach((b) => b.addEventListener("click", () => pesquisarExplorador(Number(b.dataset.pag), b)));
-      $$("tbody tr[data-doc]", $("#resExplorador")).forEach((tr) => tr.addEventListener("click", () => abrirDocumento(...JSON.parse(tr.dataset.doc))));
     } catch (err) { mostrarErro("#resExplorador", err); }
   });
 }
 $("#formExplorador").addEventListener("submit", (e) => { e.preventDefault(); pesquisarExplorador(1, e.submitter); });
 
-// ---------- Clientes ----------
+// ---------- Cadastrar cliente / artigo ----------
+// Mostra o resultado e, se ficou gravado, junta o registo às listas do Balcão (até a página ser recarregada).
+function ficha(campos) {
+  return `<div class="cartao ficha">${campos.map(([n, v]) => `<div><span>${n}</span><strong>${esc(v) || "—"}</strong></div>`).join("")}</div>`;
+}
+
 $("#formCliente").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const codigo = dadosForm(e.target).codigo;
+  const pedido = dadosForm(e.target);
+  if (!pedido.simular && !confirm(`Vai GRAVAR o cliente ${pedido.nome} no PRIMAVERA. Continuar?`)) return;
   await ocupado(e.submitter, async () => {
     try {
-      const c = await api(`/api/clientes/${encodeURIComponent(codigo)}`);
-      $("#resCliente").innerHTML = renderCliente(c);
+      const r = await api("/api/clientes", { metodo: "POST", corpo: pedido });
+      if (!r.simulado) {
+        CLIENTES_TESTE.push({ codigo: r.cliente, nome: r.nome });
+        preencherClientes();
+      }
+      $("#resCliente").innerHTML =
+        (r.simulado ? mensagem("aviso", "Simulação: nada foi gravado no PRIMAVERA.", "O código gerado pode mudar ao gravar.")
+                    : mensagem("ok", `Cliente ${r.cliente} gravado no PRIMAVERA.`, "Já pode ser escolhido no Criar documento (até recarregar a página).")) +
+        ficha([["Código", r.cliente], ["Nome", r.nome], ["NIF", r.numContribuinte]]);
     } catch (err) { mostrarErro("#resCliente", err); }
   });
 });
 
-function renderCliente(c) {
-  const campos = [["Código", c.cliente], ["Nome", c.nome], ["NIF", c.numContribuinte], ["Morada", c.morada], ["Localidade", c.localidade],
-    ["Código postal", [c.codigoPostal, c.localidadeCodigoPostal].filter(Boolean).join(" ")], ["País", c.pais], ["Moeda", c.moeda],
-    ["Cond. pagamento", c.pagamento ? [c.pagamento.condPag, c.pagamento.condPagDescricao].filter(Boolean).join(" - ") : c.condPag],
-    ["Modo pagamento", c.pagamento ? [c.pagamento.modoPag, c.pagamento.modoPagDescricao].filter(Boolean).join(" - ") : c.modoPag],
-    ["Telefone", c.telefone], ["Email", c.email]];
-  return `<div class="cartao ficha">${campos.map(([n, v]) => `<div><span>${n}</span><strong>${esc(v) || "—"}</strong></div>`).join("")}</div>`;
-}
+$("#formArtigo").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const pedido = dadosForm(e.target);
+  if (pedido.precoUnitario !== undefined) pedido.precoUnitario = Number(pedido.precoUnitario);
+  if (!pedido.simular && !confirm(`Vai GRAVAR o artigo ${pedido.artigo} no PRIMAVERA. Continuar?`)) return;
+  await ocupado(e.submitter, async () => {
+    try {
+      const r = await api("/api/artigos", { metodo: "POST", corpo: pedido });
+      if (!r.simulado) {
+        ARTIGOS_TESTE.push({ artigo: r.artigo, descricao: r.descricao, preco: r.precoUnitario ?? 0 });
+        preencherArtigos();
+      }
+      $("#resArtigo").innerHTML =
+        (r.simulado ? mensagem("aviso", "Simulação: nada foi gravado no PRIMAVERA.")
+                    : mensagem("ok", `Artigo ${r.artigo} gravado no PRIMAVERA.`, "Já pode ser escolhido nas linhas do Criar documento (até recarregar a página).")) +
+        ficha([["Código", r.artigo], ["Descrição", r.descricao], ["Unidade", r.unidade], ["Código IVA", r.codIva], ["Preço (PVP1)", num(r.precoUnitario)]]);
+    } catch (err) { mostrarErro("#resArtigo", err); }
+  });
+});
 
 // ---------- Arranque ----------
 (function iniciar() {
@@ -664,7 +610,7 @@ function renderCliente(c) {
   }
   $('#formCriar [name="dataDoc"]').value = hoje();
   preencherClientes();
-  $$("input[data-pesquisa]").filter((i) => !i.closest("#tabLinhas")).forEach(ligarPesquisa);
+  preencherArtigos();
   adicionarLinha();
 
   const vista = location.hash.substring(1);
