@@ -56,26 +56,9 @@
           </div>
           <label>Observações <textarea name="observacoes" rows="2"></textarea></label>
 
-          <fieldset id="novoCliente" class="novo" hidden>
-            <legend>Novo cliente — é criado no PRIMAVERA antes do documento</legend>
-            <button type="button" id="btnFecharNovoCliente" class="fechar" title="Fechar e escolher um cliente existente" aria-label="Fechar">✕</button>
-            <div class="grelha4">
-              <label>Código <input data-nc="codigo" placeholder="(automático)" maxlength="12"></label>
-              <label>Nome <input data-nc="nome" maxlength="50"></label>
-              <label>NIF <input data-nc="numContribuinte" maxlength="20"></label>
-              <label>Telefone <input data-nc="telefone"></label>
-              <label>Morada <input data-nc="morada"></label>
-              <label>Localidade <input data-nc="localidade"></label>
-              <label>Código postal <input data-nc="codigoPostal"></label>
-              <label>Email <input data-nc="email" type="email"></label>
-            </div>
-            <p class="nota">Se o NIF já pertencer a um cliente, é usado esse cliente. A moeda e as condições de pagamento vêm do PRIMAVERA.</p>
-          </fieldset>
-
           <h2>Linhas</h2>
-          <p class="nota">Um artigo que não exista é criado no PRIMAVERA com a descrição, o preço e a unidade da linha (a descrição é obrigatória).</p>
           <table class="tabela" id="tabLinhas">
-            <thead><tr><th>Artigo</th><th>Descrição</th><th class="num">Quantidade</th><th class="num">Preço unit.</th><th class="num">Desconto %</th><th></th></tr></thead>
+            <thead><tr><th>Artigo</th><th>Descrição</th><th>Quantidade</th><th>Preço unit.</th><th>Desconto %</th><th></th></tr></thead>
             <tbody></tbody>
           </table>
           <button type="button" id="btnAddLinha">+ Adicionar linha</button>
@@ -154,16 +137,6 @@
           <div class="acoes"><button type="submit" class="primario">Consultar</button></div>
         </form>
 
-        <h2>Importar cliente a partir de um documento</h2>
-        <form id="formImportar" class="cartao grelha5">
-          <label>Tipo <select name="tipoDoc" data-tipos required><option value="FA">FA</option></select></label>
-          <label>Série <input name="serie" required></label>
-          <label>Número <input name="numDoc" type="number" min="1" required></label>
-          <label>Filial <input name="filial" value="000"></label>
-          <label>Código a atribuir <input name="codigoCliente" placeholder="(automático)"></label>
-          <label class="check"><input name="simular" type="checkbox" checked> Simular (não cria)</label>
-          <div class="acoes"><button type="submit" class="primario">Importar</button></div>
-        </form>
         <div id="resCliente"></div>
       </section>
     </main>

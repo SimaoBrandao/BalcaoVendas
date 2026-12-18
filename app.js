@@ -114,26 +114,17 @@ function preencherClientes() {
   const opcoes = CLIENTES_TESTE.map((c) => `<option value="${esc(c.codigo)}">${esc(c.codigo)} - ${esc(c.nome)}</option>`).join("");
   for (const sel of $$("select[data-clientes]"))
     sel.innerHTML = (sel.hasAttribute("data-todos") ? '<option value="">(todos)</option>' : "") + opcoes;
-  // Só na criação de documentos: permite indicar um cliente novo, criado no ERP antes do documento.
-  $('#formCriar [name="entidade"]').insertAdjacentHTML("beforeend", '<option value="__novo__">+ Novo cliente…</option>');
-}
-
-function mostrarNovoCliente(novo) {
-  $("#novoCliente").hidden = !novo;
-  $('[data-nc="nome"]').required = novo;
 }
 
 // Condição e modo de pagamento: vêm da ficha do cliente no PRIMAVERA (só leitura, não são enviados).
-// Se o cliente não os tiver, ou for um cliente novo, a API usa os valores por omissão.
+// Se o cliente não os tiver, a API usa os valores por omissão.
 async function atualizarPagamento() {
   const codigo = $('#formCriar [name="entidade"]').value;
   const cond = $("#condPagInfo"), modo = $("#modoPagInfo"), info = $("#pagamentoInfo");
   cond.value = modo.value = info.textContent = "";
   if (!codigo || !cfg.url || !cfg.chave) return;
   try {
-    const p = codigo === "__novo__"
-      ? { ...(await api("/api/clientes/pagamento-omissao")), porOmissao: true }
-      : (await api(`/api/clientes/${encodeURIComponent(codigo)}`)).pagamento;
+    const p = (await api(`/api/clientes/${encodeURIComponent(codigo)}`)).pagamento;
     if ($('#formCriar [name="entidade"]').value !== codigo) return; // entretanto escolheu outro cliente
     cond.value = [p.condPag, p.condPagDescricao].filter(Boolean).join(" - ");
     modo.value = [p.modoPag, p.modoPagDescricao].filter(Boolean).join(" - ");
@@ -145,20 +136,8 @@ async function atualizarPagamento() {
   }
 }
 
-$('#formCriar [name="entidade"]').addEventListener("change", (e) => {
-  mostrarNovoCliente(e.target.value === "__novo__");
-  atualizarPagamento();
-});
+$('#formCriar [name="entidade"]').addEventListener("change", atualizarPagamento);
 
-// Fechar: limpa os campos e volta ao primeiro cliente da lista.
-$("#btnFecharNovoCliente").addEventListener("click", () => {
-  for (const i of $$("[data-nc]")) i.value = "";
-  const sel = $('#formCriar [name="entidade"]');
-  sel.selectedIndex = 0;
-  mostrarNovoCliente(false);
-  atualizarPagamento();
-  sel.focus();
-});
 
 // ---------- Listas de escolha (artigos do ERP) ----------
 // Os códigos e nomes vêm do PRIMAVERA: o utilizador escreve parte do código, nome ou NIF e escolhe da lista.
@@ -237,12 +216,12 @@ async function carregarTiposDocumento() {
     sel.innerHTML = html;
     sel.value = tipos.some((t) => t.documento === atual) ? atual : (tipos.some((t) => t.documento === "FA") ? "FA" : tipos[0]?.documento ?? "");
   }
-  for (const f of ["#formCriar", "#formDoc", "#formImportar"]) atualizarSerie($(f));
+  for (const f of ["#formCriar", "#formDoc"]) atualizarSerie($(f));
 }
 
 // Série predefinida no PRIMAVERA para o tipo e a data.
 // Na criação é só informativa e não é enviada: a API usa sempre a série predefinida do ERP.
-// Na consulta e importação serve de valor inicial (pode consultar documentos de outras séries).
+// Na consulta serve de valor inicial (pode consultar documentos de outras séries).
 async function atualizarSerie(form) {
   const tipo = $('[name="tipoDoc"]', form).value;
   const dataDoc = $('[name="dataDoc"]', form)?.value;
@@ -265,7 +244,7 @@ async function atualizarSerie(form) {
   }
 }
 
-for (const f of ["#formCriar", "#formDoc", "#formImportar"]) {
+for (const f of ["#formCriar", "#formDoc"]) {
   const form = $(f);
   $('[name="tipoDoc"]', form).addEventListener("change", () => atualizarSerie(form));
   $('[name="dataDoc"]', form)?.addEventListener("change", () => atualizarSerie(form));
@@ -298,7 +277,6 @@ $("#btnEsquecer").addEventListener("click", () => {
 
 // ---------- Criar documento ----------
 // Combobox de artigos: lista os artigos do ERP (filtrada pelo texto) e, ao escolher, preenche a descrição e o preço.
-// Um código escrito que não exista no ERP é um artigo novo (a descrição passa a obrigatória).
 function ligarComboArtigo(tr) {
   const input = $('[name="artigo"]', tr);
   const lista = $(".combo-lista", tr);
@@ -315,9 +293,9 @@ function ligarComboArtigo(tr) {
     if (li) li.scrollIntoView({ block: "nearest" });
   };
   const desenhar = () => {
-    lista.innerHTML = itens.length
-      ? itens.map((a, k) => `<li role="option" data-i="${k}"><b>${esc(a.artigo)}</b><span>${esc(a.descricao)}</span><em>${a.preco ? num(a.preco) + " " + esc(a.moeda) : ""}</em></li>`).join("")
-      : `<li class="vazio">Sem artigos${input.value.trim() ? " — será criado como artigo novo" : ""}</li>`;
+    lista.innerHTML = (itens.length
+      ? itens.map((a, k) => `<li role="option" data-i="${k}" title="${esc(a.descricao)}">${esc(a.artigo)}</li>`).join("")
+      : `<li class="vazio">Sem artigos</li>`);
     lista.hidden = false;
     input.setAttribute("aria-expanded", "true");
     ativo = -1;
@@ -332,18 +310,10 @@ function ligarComboArtigo(tr) {
     if (preco.value === preenchido.preco) preco.value = "";
     preenchido = { descricao: "", preco: "" };
   };
-  const estadoNovo = (existe) => {
-    const novo = input.value.trim() !== "" && !existe;
-    input.classList.toggle("artigo-novo", novo);
-    input.title = novo ? "Artigo novo: será criado no PRIMAVERA" : "";
-    desc.required = novo;
-    desc.placeholder = novo ? "obrigatória (artigo novo)" : "(do artigo)";
-  };
   const escolher = (a) => {
     input.value = a.artigo;
     cache.artigos.set(String(a.artigo).toUpperCase(), a);
     preencher(a);
-    estadoNovo(true);
     fechar();
     $('[name="quantidade"]', tr).focus();
   };
@@ -357,7 +327,6 @@ function ligarComboArtigo(tr) {
         itens = r;
         itens.forEach((a) => cache.artigos.set(String(a.artigo).toUpperCase(), a));
         if (document.activeElement === input) desenhar();
-        if (texto && texto === input.value.trim()) estadoNovo(cache.artigos.has(texto.toUpperCase()));
       } catch { if (n === pedido) { itens = []; fechar(); } }
     }, texto ? 250 : 0);
   };
@@ -366,7 +335,6 @@ function ligarComboArtigo(tr) {
   input.addEventListener("input", () => {
     const texto = input.value.trim();
     limparPreenchido();
-    estadoNovo(texto === "" || cache.artigos.has(texto.toUpperCase()));
     pesquisar(texto);
   });
   input.addEventListener("keydown", (e) => {
@@ -387,7 +355,7 @@ function ligarComboArtigo(tr) {
     fechar();
     // Código escrito à mão que corresponde a um artigo: preenche como se tivesse sido escolhido.
     const a = cache.artigos.get(input.value.trim().toUpperCase());
-    if (a && !desc.value && !preco.value) { preencher(a); estadoNovo(true); }
+    if (a && !desc.value && !preco.value) preencher(a);
   }, 150));
   // mousedown (não click) para escolher antes do blur do input
   lista.addEventListener("mousedown", (e) => {
@@ -419,6 +387,7 @@ function adicionarLinha(l = {}) {
   ligarComboArtigo(tr);
   $("#tabLinhas tbody").appendChild(tr);
 }
+
 $("#btnAddLinha").addEventListener("click", () => adicionarLinha());
 
 // «Gravar venda»: grava no PRIMAVERA (uma referência já usada é sempre recusada).
@@ -428,14 +397,8 @@ $("#formCriar").addEventListener("submit", async (e) => {
   const pedido = dadosForm(e.target);
   pedido.simular = false;
   pedido.rejeitarReferenciaDuplicada = true;
-  delete pedido.quantidade;
-  if (pedido.entidade === "__novo__") {
-    const nc = {};
-    for (const i of $$("[data-nc]")) if (i.value.trim()) nc[i.dataset.nc] = i.value.trim();
-    pedido.entidade = nc.codigo || undefined;
-    delete nc.codigo;
-    pedido.cliente = nc;
-  }
+  // Os campos das linhas também estão no formulário: só vão dentro de «linhas».
+  for (const campo of ["artigo", "descricao", "quantidade", "precoUnitario", "desconto"]) delete pedido[campo];
   pedido.linhas = $$("#tabLinhas tbody tr").map((tr) => {
     const l = {};
     for (const i of $$("input", tr)) {
@@ -446,19 +409,15 @@ $("#formCriar").addEventListener("submit", async (e) => {
   });
   if (!pedido.linhas.length) { toast("Adicione pelo menos uma linha."); return; }
 
-  const novos = $$("#tabLinhas input.artigo-novo").map((i) => i.value.trim());
-  const extra = (pedido.cliente ? `\n• Cria o cliente ${pedido.cliente.nome}.` : "") + (novos.length ? `\n• Cria os artigos: ${novos.join(", ")}.` : "");
   if (!pedido.simular &&
-      !confirm(`Vai GRAVAR uma venda ${pedido.tipoDoc} no PRIMAVERA para o cliente ${pedido.cliente ? pedido.cliente.nome : pedido.entidade}.${extra}\n\nO número fica atribuído e só pode ser anulado, não apagado. Continuar?`)) return;
+      !confirm(`Vai GRAVAR uma venda ${pedido.tipoDoc} no PRIMAVERA para o cliente ${pedido.entidade}.\n\nO número fica atribuído e só pode ser anulado, não apagado. Continuar?`)) return;
 
   await ocupado(botao, async () => {
     try {
       const doc = await api("/api/documentos-venda", { metodo: "POST", corpo: pedido });
-      const c = doc.criados;
-      const textoCriados = c ? [c.cliente ? `cliente ${c.cliente}` : "", c.artigos?.length ? `artigos ${c.artigos.join(", ")}` : ""].filter(Boolean).join(" e ") : "";
       $("#resCriar").innerHTML =
-        (doc.simulado ? mensagem("aviso", "Simulação: nada foi gravado no ERP.", textoCriados ? `Seriam criados: ${textoCriados}.` : "")
-                      : mensagem("ok", `Venda gravada: ${doc.documento}.`, textoCriados ? `Criados no PRIMAVERA: ${textoCriados}.` : "")) +
+        (doc.simulado ? mensagem("aviso", "Simulação: nada foi gravado no ERP.")
+                      : mensagem("ok", `Venda gravada: ${doc.documento}.`)) +
         renderDocumento(doc);
       ligarAcoesDocumento($("#resCriar"), doc);
     } catch (err) { mostrarErro("#resCriar", err); }
@@ -682,22 +641,6 @@ function renderCliente(c) {
     ["Telefone", c.telefone], ["Email", c.email]];
   return `<div class="cartao ficha">${campos.map(([n, v]) => `<div><span>${n}</span><strong>${esc(v) || "—"}</strong></div>`).join("")}</div>`;
 }
-
-$("#formImportar").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const pedido = dadosForm(e.target);
-  pedido.numDoc = Number(pedido.numDoc);
-  if (!pedido.simular && !confirm(`Vai CRIAR no ERP o cliente do documento ${pedido.tipoDoc} ${pedido.serie}/${pedido.numDoc}. Continuar?`)) return;
-  await ocupado(e.submitter, async () => {
-    try {
-      const r = await api("/api/clientes/importar-de-documento", { metodo: "POST", corpo: pedido });
-      const textos = { criado: "Cliente criado.", existente: "O cliente já existia.", simulado: "Simulação: o cliente seria criado.", ignorado: "Documento ignorado." };
-      $("#resCliente").innerHTML =
-        mensagem(r.resultado === "ignorado" ? "aviso" : "ok", textos[r.resultado] || r.resultado, r.motivo) +
-        (r.cliente ? renderCliente(r.cliente) : "");
-    } catch (err) { mostrarErro("#resCliente", err); }
-  });
-});
 
 // ---------- Arranque ----------
 (function iniciar() {
