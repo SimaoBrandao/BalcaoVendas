@@ -115,6 +115,22 @@ fieldset.novo .fechar {
 }
 fieldset.novo .fechar:hover { background: #fbeaeb; color: var(--primaria); }
 fieldset.novo legend { color: var(--primaria); font-weight: 600; padding: 0 6px; }
+.combo { position: relative; min-width: 200px; }
+.combo input { width: 100%; padding-right: 26px; }
+.combo-seta {
+  position: absolute; right: 2px; top: 50%; transform: translateY(-50%); border: 0; background: none;
+  color: var(--suave); padding: 2px 6px; cursor: pointer; font-size: 12px;
+}
+.combo-lista {
+  position: absolute; z-index: 20; left: 0; top: calc(100% + 2px); min-width: 100%; width: max-content; max-width: 520px;
+  max-height: 260px; overflow-y: auto; margin: 0; padding: 4px 0; list-style: none;
+  background: #fff; border: 1px solid var(--linha); border-radius: var(--raio); box-shadow: 0 6px 20px rgba(0,0,0,.12);
+}
+.combo-lista li { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; padding: 6px 10px; cursor: pointer; white-space: nowrap; }
+.combo-lista li span { overflow: hidden; text-overflow: ellipsis; }
+.combo-lista li em { font-style: normal; color: var(--suave); font-variant-numeric: tabular-nums; }
+.combo-lista li:hover, .combo-lista li.ativo { background: #fbeaeb; }
+.combo-lista li.vazio { display: block; color: var(--suave); cursor: default; }
 input.artigo-novo { border-color: var(--aviso); background: #fffaf0; }
 .nota { color: var(--suave); margin-top: -4px; }
 .aviso { color: var(--aviso); }

@@ -297,34 +297,126 @@ $("#btnEsquecer").addEventListener("click", () => {
 });
 
 // ---------- Criar documento ----------
+// Combobox de artigos: lista os artigos do ERP (filtrada pelo texto) e, ao escolher, preenche a descrição e o preço.
+// Um código escrito que não exista no ERP é um artigo novo (a descrição passa a obrigatória).
+function ligarComboArtigo(tr) {
+  const input = $('[name="artigo"]', tr);
+  const lista = $(".combo-lista", tr);
+  const desc = $('[name="descricao"]', tr);
+  const preco = $('[name="precoUnitario"]', tr);
+  let itens = [], ativo = -1, temporizador, pedido = 0;
+  let preenchido = { descricao: "", preco: "" };   // valores postos pela escolha (para os limpar se o artigo mudar)
+
+  const fechar = () => { lista.hidden = true; input.setAttribute("aria-expanded", "false"); ativo = -1; };
+  const marcar = (i) => {
+    ativo = i;
+    $$("li", lista).forEach((li, k) => li.classList.toggle("ativo", k === i));
+    const li = $$("li", lista)[i];
+    if (li) li.scrollIntoView({ block: "nearest" });
+  };
+  const desenhar = () => {
+    lista.innerHTML = itens.length
+      ? itens.map((a, k) => `<li role="option" data-i="${k}"><b>${esc(a.artigo)}</b><span>${esc(a.descricao)}</span><em>${a.preco ? num(a.preco) + " " + esc(a.moeda) : ""}</em></li>`).join("")
+      : `<li class="vazio">Sem artigos${input.value.trim() ? " — será criado como artigo novo" : ""}</li>`;
+    lista.hidden = false;
+    input.setAttribute("aria-expanded", "true");
+    ativo = -1;
+  };
+  const preencher = (a) => {
+    desc.value = a.descricao || "";
+    preco.value = a.preco != null && a.preco !== "" ? String(a.preco) : "";
+    preenchido = { descricao: desc.value, preco: preco.value };
+  };
+  const limparPreenchido = () => {
+    if (desc.value === preenchido.descricao) desc.value = "";
+    if (preco.value === preenchido.preco) preco.value = "";
+    preenchido = { descricao: "", preco: "" };
+  };
+  const estadoNovo = (existe) => {
+    const novo = input.value.trim() !== "" && !existe;
+    input.classList.toggle("artigo-novo", novo);
+    input.title = novo ? "Artigo novo: será criado no PRIMAVERA" : "";
+    desc.required = novo;
+    desc.placeholder = novo ? "obrigatória (artigo novo)" : "(do artigo)";
+  };
+  const escolher = (a) => {
+    input.value = a.artigo;
+    cache.artigos.set(String(a.artigo).toUpperCase(), a);
+    preencher(a);
+    estadoNovo(true);
+    fechar();
+    $('[name="quantidade"]', tr).focus();
+  };
+  const pesquisar = (texto) => {
+    clearTimeout(temporizador);
+    temporizador = setTimeout(async () => {
+      const n = ++pedido;
+      try {
+        const r = await api("/api/artigos", { query: { pesquisa: texto, top: 30 } });
+        if (n !== pedido) return;   // resposta antiga
+        itens = r;
+        itens.forEach((a) => cache.artigos.set(String(a.artigo).toUpperCase(), a));
+        if (document.activeElement === input) desenhar();
+        if (texto && texto === input.value.trim()) estadoNovo(cache.artigos.has(texto.toUpperCase()));
+      } catch { if (n === pedido) { itens = []; fechar(); } }
+    }, texto ? 250 : 0);
+  };
+
+  input.addEventListener("focus", () => pesquisar(input.value.trim()));
+  input.addEventListener("input", () => {
+    const texto = input.value.trim();
+    limparPreenchido();
+    estadoNovo(texto === "" || cache.artigos.has(texto.toUpperCase()));
+    pesquisar(texto);
+  });
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      if (lista.hidden) { pesquisar(input.value.trim()); return; }
+      if (!itens.length) return;
+      marcar(e.key === "ArrowDown" ? (ativo + 1) % itens.length : (ativo <= 0 ? itens.length - 1 : ativo - 1));
+    } else if (e.key === "Enter" && !lista.hidden) {
+      e.preventDefault();
+      const texto = input.value.trim().toUpperCase();
+      const a = itens[ativo] || itens.find((x) => String(x.artigo).toUpperCase() === texto) || (itens.length === 1 ? itens[0] : null);
+      if (a) escolher(a); else fechar();
+    } else if (e.key === "Escape") fechar();
+  });
+  input.addEventListener("blur", () => setTimeout(() => {
+    if (document.activeElement === input) return;
+    fechar();
+    // Código escrito à mão que corresponde a um artigo: preenche como se tivesse sido escolhido.
+    const a = cache.artigos.get(input.value.trim().toUpperCase());
+    if (a && !desc.value && !preco.value) { preencher(a); estadoNovo(true); }
+  }, 150));
+  // mousedown (não click) para escolher antes do blur do input
+  lista.addEventListener("mousedown", (e) => {
+    e.preventDefault();
+    const li = e.target.closest("li[data-i]");
+    if (li) escolher(itens[Number(li.dataset.i)]);
+  });
+  $(".combo-seta", tr).addEventListener("mousedown", (e) => {
+    e.preventDefault();
+    if (!lista.hidden) { fechar(); return; }
+    if (document.activeElement !== input) input.focus(); else pesquisar(input.value.trim());
+  });
+}
+
 function adicionarLinha(l = {}) {
   const tr = document.createElement("tr");
   tr.innerHTML = `
-    <td><input name="artigo" value="${esc(l.artigo)}" required list="dlArtigos" autocomplete="off" data-pesquisa="artigos" placeholder="código ou descrição"></td>
+    <td><div class="combo">
+      <input name="artigo" value="${esc(l.artigo)}" required autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" placeholder="escolha ou escreva o código">
+      <button type="button" class="combo-seta" tabindex="-1" aria-label="Mostrar artigos">▾</button>
+      <ul class="combo-lista" role="listbox" hidden></ul>
+    </div></td>
     <td><input name="descricao" placeholder="(do artigo)"></td>
     <td><input name="quantidade" type="number" step="any" value="${esc(l.quantidade ?? 1)}" class="num"></td>
     <td><input name="precoUnitario" type="number" step="any" placeholder="(do artigo)"></td>
     <td><input name="desconto" type="number" step="any" min="0" max="100"></td>
-    <td><input name="armazem"></td>
     <td><button type="button" class="pequeno" title="Remover linha">✕</button></td>`;
-  $("button", tr).addEventListener("click", () => tr.remove());
-  const artigo = $('[name="artigo"]', tr);
-  ligarPesquisa(artigo);
-  // Ao escolher o artigo, mostra a descrição e o preço do ERP como sugestão (vazio = o ERP usa os seus valores).
-  artigo.addEventListener("escolhido", (e) => {
-    const desc = $('[name="descricao"]', tr);
-    desc.placeholder = e.detail ? e.detail.descricao : "(do artigo)";
-    $('[name="precoUnitario"]', tr).placeholder = e.detail && e.detail.preco ? num(e.detail.preco) : "(do artigo)";
-  });
-  // Depois da pesquisa: se o código não existir no ERP, o artigo é novo e a descrição passa a obrigatória.
-  artigo.addEventListener("pesquisado", (e) => {
-    const novo = artigo.value.trim() !== "" && !e.detail;
-    artigo.classList.toggle("artigo-novo", novo);
-    artigo.title = novo ? "Artigo novo: será criado no PRIMAVERA" : "";
-    const desc = $('[name="descricao"]', tr);
-    desc.required = novo;
-    if (novo) desc.placeholder = "obrigatória (artigo novo)";
-  });
+  $("button.pequeno", tr).addEventListener("click", () => tr.remove());
+  ligarComboArtigo(tr);
   $("#tabLinhas tbody").appendChild(tr);
 }
 $("#btnAddLinha").addEventListener("click", () => adicionarLinha());
