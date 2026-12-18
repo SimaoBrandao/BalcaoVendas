@@ -347,7 +347,6 @@ $("#formCriar").addEventListener("submit", async (e) => {
   e.preventDefault();
   const botao = $("#btnGravar");
   const pedido = dadosForm(e.target);
-  pedido.simular = false;
   pedido.rejeitarReferenciaDuplicada = true;
   // Os campos das linhas também estão no formulário: só vão dentro de «linhas».
   for (const campo of ["artigo", "descricao", "quantidade", "precoUnitario", "desconto"]) delete pedido[campo];
@@ -361,16 +360,13 @@ $("#formCriar").addEventListener("submit", async (e) => {
   });
   if (!pedido.linhas.length) { toast("Adicione pelo menos uma linha."); return; }
 
-  if (!pedido.simular &&
-      !confirm(`Vai GRAVAR uma venda ${pedido.tipoDoc} no PRIMAVERA para o cliente ${pedido.entidade}.\n\nO número fica atribuído e só pode ser anulado, não apagado. Continuar?`)) return;
+  if (!confirm(`Vai GRAVAR uma venda ${pedido.tipoDoc} no PRIMAVERA para o cliente ${pedido.entidade}.\n\nO número fica atribuído e só pode ser anulado, não apagado. Continuar?`)) return;
 
   await ocupado(botao, async () => {
     try {
       const doc = await api("/api/documentos-venda", { metodo: "POST", corpo: pedido });
       $("#resCriar").innerHTML =
-        (doc.simulado ? mensagem("aviso", "Simulação: nada foi gravado no ERP.")
-                      : mensagem("ok", `Venda gravada: ${doc.documento}.`)) +
-        renderDocumento(doc);
+        mensagem("ok", `Venda gravada: ${doc.documento}.`) + renderDocumento(doc);
       ligarAcoesDocumento($("#resCriar"), doc);
     } catch (err) { mostrarErro("#resCriar", err); }
   });
@@ -378,8 +374,7 @@ $("#formCriar").addEventListener("submit", async (e) => {
 
 // ---------- Documento: apresentação e ações ----------
 function renderDocumento(d) {
-  const estado = d.simulado ? '<span class="etiqueta simulado">Simulado</span>'
-    : d.anulado ? '<span class="etiqueta anulado">Anulado</span>' : '<span class="etiqueta ativo">Ativo</span>';
+  const estado = d.anulado ? '<span class="etiqueta anulado">Anulado</span>' : '<span class="etiqueta ativo">Ativo</span>';
   const linhas = (d.linhas || []).map((l) => `
     <tr><td>${esc(l.artigo)}</td><td>${esc(l.descricao)}</td><td class="num">${num(l.quantidade)}</td><td>${esc(l.unidade)}</td>
     <td class="num">${num(l.precoUnitario)}</td><td class="num">${num(l.desconto)}</td><td class="num">${num(l.taxaIva)}</td>
@@ -390,11 +385,11 @@ function renderDocumento(d) {
   <div class="cartao">
     <div class="acoes" style="margin:0 0 12px;justify-content:space-between">
       <h2 style="margin:0">${esc(d.documento || `${d.tipoDoc} ${d.serie}/${d.numDoc}`)} ${estado}</h2>
-      ${d.simulado ? "" : `<div class="acoes" style="margin:0">
+      <div class="acoes" style="margin:0">
         <button type="button" data-acao="pdf">Abrir PDF</button>
         <button type="button" data-acao="download">Descarregar PDF</button>
         ${d.anulado ? "" : '<button type="button" data-acao="anular" class="perigo">Anular</button>'}
-      </div>`}
+      </div>
     </div>
     <div class="ficha">
       <div><span>Cliente</span><strong>${esc(d.entidade)} — ${esc(d.nome)}</strong></div>
@@ -407,7 +402,7 @@ function renderDocumento(d) {
       <div><span>IVA</span><strong>${num(d.totalIva)}</strong></div>
       <div><span>Total</span><strong>${num(d.totalDocumento)} ${esc(d.moeda)}</strong></div>
       <div><span>Série</span><strong>${esc(d.serie)}</strong></div>
-      <div><span>Número</span><strong>${d.simulado ? `${esc(d.numDoc)} (provisório)` : esc(d.numDoc)}</strong></div>
+      <div><span>Número</span><strong>${esc(d.numDoc)}</strong></div>
     </div>
     ${avisos}
     <h2>Linhas</h2>
@@ -552,17 +547,14 @@ function ficha(campos) {
 $("#formCliente").addEventListener("submit", async (e) => {
   e.preventDefault();
   const pedido = dadosForm(e.target);
-  if (!pedido.simular && !confirm(`Vai GRAVAR o cliente ${pedido.nome} no PRIMAVERA. Continuar?`)) return;
+  if (!confirm(`Vai GRAVAR o cliente ${pedido.nome} no PRIMAVERA. Continuar?`)) return;
   await ocupado(e.submitter, async () => {
     try {
       const r = await api("/api/clientes", { metodo: "POST", corpo: pedido });
-      if (!r.simulado) {
-        CLIENTES_TESTE.push({ codigo: r.cliente, nome: r.nome });
-        preencherClientes();
-      }
+      CLIENTES_TESTE.push({ codigo: r.cliente, nome: r.nome });
+      preencherClientes();
       $("#resCliente").innerHTML =
-        (r.simulado ? mensagem("aviso", "Simulação: nada foi gravado no PRIMAVERA.", "O código gerado pode mudar ao gravar.")
-                    : mensagem("ok", `Cliente ${r.cliente} gravado no PRIMAVERA.`, "Já pode ser escolhido no Criar documento (até recarregar a página).")) +
+        mensagem("ok", `Cliente ${r.cliente} gravado no PRIMAVERA.`, "Já pode ser escolhido no Criar documento (até recarregar a página).") +
         ficha([["Código", r.cliente], ["Nome", r.nome], ["NIF", r.numContribuinte]]);
     } catch (err) { mostrarErro("#resCliente", err); }
   });
@@ -572,17 +564,14 @@ $("#formArtigo").addEventListener("submit", async (e) => {
   e.preventDefault();
   const pedido = dadosForm(e.target);
   if (pedido.precoUnitario !== undefined) pedido.precoUnitario = Number(pedido.precoUnitario);
-  if (!pedido.simular && !confirm(`Vai GRAVAR o artigo ${pedido.artigo} no PRIMAVERA. Continuar?`)) return;
+  if (!confirm(`Vai GRAVAR o artigo ${pedido.artigo} no PRIMAVERA. Continuar?`)) return;
   await ocupado(e.submitter, async () => {
     try {
       const r = await api("/api/artigos", { metodo: "POST", corpo: pedido });
-      if (!r.simulado) {
-        ARTIGOS_TESTE.push({ artigo: r.artigo, descricao: r.descricao, preco: r.precoUnitario ?? 0 });
-        preencherArtigos();
-      }
+      ARTIGOS_TESTE.push({ artigo: r.artigo, descricao: r.descricao, preco: r.precoUnitario ?? 0 });
+      preencherArtigos();
       $("#resArtigo").innerHTML =
-        (r.simulado ? mensagem("aviso", "Simulação: nada foi gravado no PRIMAVERA.")
-                    : mensagem("ok", `Artigo ${r.artigo} gravado no PRIMAVERA.`, "Já pode ser escolhido nas linhas do Criar documento (até recarregar a página).")) +
+        mensagem("ok", `Artigo ${r.artigo} gravado no PRIMAVERA.`, "Já pode ser escolhido nas linhas do Criar documento (até recarregar a página).") +
         ficha([["Código", r.artigo], ["Descrição", r.descricao], ["Unidade", r.unidade], ["Código IVA", r.codIva], ["Preço (PVP1)", num(r.precoUnitario)]]);
     } catch (err) { mostrarErro("#resArtigo", err); }
   });
