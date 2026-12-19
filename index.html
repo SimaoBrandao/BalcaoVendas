@@ -47,12 +47,10 @@
         <form id="formCriar" class="cartao">
           <div class="grelha4">
             <label>Tipo de documento <select name="tipoDoc" data-tipos required><option value="FA">FA</option></select></label>
-            <label>Série predefinida <input id="serieCriar" readonly tabindex="-1" class="bloqueado" placeholder="a obter…"><small class="escolhido" id="serieCriarInfo"></small></label>
             <label>Cliente <select name="entidade" data-clientes required></select></label>
             <label>Data <input name="dataDoc" type="date"></label>
-            <label>Referência <input name="referencia"></label>
+            <label>Token <input name="token" maxlength="60" required title="Identificador único da venda, preenchido pelo vosso sistema. Não pode repetir-se noutro documento."></label>
           </div>
-          <label>Observações <textarea name="observacoes" rows="2"></textarea></label>
 
           <h2>Linhas</h2>
           <table class="tabela" id="tabLinhas">
@@ -145,8 +143,8 @@
           <div class="grelha4">
             <label>Código <input name="artigo" maxlength="48" required></label>
             <label>Descrição <input name="descricao" maxlength="50" required></label>
-            <label>Unidade <input name="unidade" placeholder="UN (omissão)"></label>
-            <label>Código IVA <input name="codIva" placeholder="14 (omissão)"></label>
+            <label>Unidade <input name="unidade" required></label>
+            <label>Código IVA <input name="codIva" required></label>
             <label>Preço unit. <input name="precoUnitario" type="number" step="any" min="0"></label>
           </div>
           <div class="acoes">

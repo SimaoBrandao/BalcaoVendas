@@ -105,7 +105,6 @@ button.pequeno { padding: 3px 9px; font-size: 12px; }
 .etiqueta.ativo { background: #ecf7f1; color: var(--ok); }
 
 .paginacao { display: flex; gap: 8px; align-items: center; margin-top: 10px; color: var(--suave); }
-.escolhido { color: var(--ok); min-height: 14px; font-size: 11px; }
 .combo { position: relative; min-width: 200px; }
 .combo input { width: 100%; padding-right: 26px; }
 .combo-seta {
@@ -137,5 +136,3 @@ dialog h2 { margin: 0; }
   .grelha4, .grelha5, .ficha { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
-input.bloqueado { background: #f4f6f9; color: var(--texto); font-weight: 600; cursor: not-allowed; }
-input.bloqueado:focus { outline: none; border-color: var(--linha); }

@@ -182,32 +182,6 @@ async function carregarTiposDocumento() {
     sel.innerHTML = html;
     sel.value = tipos.some((t) => t.documento === atual) ? atual : (tipos.some((t) => t.documento === "FA") ? "FA" : tipos[0]?.documento ?? "");
   }
-  atualizarSerie($("#formCriar"));
-}
-
-// Série predefinida no PRIMAVERA para o tipo e a data.
-// É só informativa e não é enviada: a API usa sempre a série predefinida do ERP.
-async function atualizarSerie(form) {
-  const tipo = $('[name="tipoDoc"]', form).value;
-  const dataDoc = $('[name="dataDoc"]', form).value;
-  const campo = $("#serieCriar"), info = $("#serieCriarInfo");
-  if (!tipo) return;
-  try {
-    const r = await api(`/api/documentos-venda/tipos/${encodeURIComponent(tipo)}/serie-predefinida`, { query: { data: dataDoc } });
-    campo.value = r.serie;
-    info.textContent = r.aviso || (r.descricao && r.descricao !== r.serie ? r.descricao : "");
-    info.style.color = r.aviso ? "var(--erro)" : "";
-  } catch (err) {
-    campo.value = "";
-    info.textContent = err.message;
-    info.style.color = "var(--erro)";
-  }
-}
-
-{
-  const form = $("#formCriar");
-  $('[name="tipoDoc"]', form).addEventListener("change", () => atualizarSerie(form));
-  $('[name="dataDoc"]', form).addEventListener("change", () => atualizarSerie(form));
 }
 
 $("#formLigacao").addEventListener("submit", async (e) => {
@@ -342,12 +316,18 @@ function adicionarLinha(l = {}) {
 
 $("#btnAddLinha").addEventListener("click", () => adicionarLinha());
 
-// «Gravar venda»: grava no PRIMAVERA (uma referência já usada é sempre recusada).
+// Token: identificador único da venda, dado pelo sistema que consome a API (aqui, um GUID; no vosso sistema pode ser
+// o número da venda). Se o pedido falhar, mantém-se: reenviar com o mesmo token nunca emite dois documentos.
+function novoToken() {
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  $('#formCriar [name="token"]').value = [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
+}
+
+// «Gravar venda»: grava no PRIMAVERA.
 $("#formCriar").addEventListener("submit", async (e) => {
   e.preventDefault();
   const botao = $("#btnGravar");
   const pedido = dadosForm(e.target);
-  pedido.rejeitarReferenciaDuplicada = true;
   // Os campos das linhas também estão no formulário: só vão dentro de «linhas».
   for (const campo of ["artigo", "descricao", "quantidade", "precoUnitario", "desconto"]) delete pedido[campo];
   pedido.linhas = $$("#tabLinhas tbody tr").map((tr) => {
@@ -368,6 +348,10 @@ $("#formCriar").addEventListener("submit", async (e) => {
       $("#resCriar").innerHTML =
         mensagem("ok", `Venda gravada: ${doc.documento}.`) + renderDocumento(doc);
       ligarAcoesDocumento($("#resCriar"), doc);
+      // Gravada: prepara a venda seguinte (token novo e linhas vazias, para um segundo clique não repetir a venda).
+      novoToken();
+      $("#tabLinhas tbody").innerHTML = "";
+      adicionarLinha();
     } catch (err) { mostrarErro("#resCriar", err); }
   });
 });
@@ -396,7 +380,7 @@ function renderDocumento(d) {
       <div><span>NIF</span><strong>${esc(d.numContribuinte)}</strong></div>
       <div><span>Data</span><strong>${data(d.dataDoc)}</strong></div>
       <div><span>Vencimento</span><strong>${data(d.dataVenc)}</strong></div>
-      <div><span>Referência</span><strong>${esc(d.referencia) || "—"}</strong></div>
+      <div><span>Token</span><strong style="overflow-wrap:anywhere">${esc(d.token) || "—"}</strong></div>
       <div><span>Mercadoria</span><strong>${num(d.totalMercadoria)} ${esc(d.moeda)}</strong></div>
       <div><span>Descontos</span><strong>${num(d.totalDescontos)}</strong></div>
       <div><span>IVA</span><strong>${num(d.totalIva)}</strong></div>
@@ -499,7 +483,7 @@ $("#formResumo").addEventListener("submit", async (e) => {
 // ---------- Explorador ----------
 const colunasExplorador = {
   documentos: [["documento", "Documento"], ["data", "Data", data], ["entidade", "Cliente"], ["nome", "Nome"], ["numContribuinte", "NIF"],
-    ["referencia", "Referência"], ["valorLiquido", "Líquido", num], ["iva", "IVA", num], ["total", "Total", num], ["moeda", "Moeda"], ["anulado", "Estado"]],
+    ["token", "Token"], ["valorLiquido", "Líquido", num], ["iva", "IVA", num], ["total", "Total", num], ["moeda", "Moeda"], ["anulado", "Estado"]],
   linhas: [["documento", "Documento"], ["data", "Data", data], ["entidade", "Cliente"], ["artigo", "Artigo"], ["descricao", "Descrição"],
     ["quantidade", "Qtd.", num], ["precoUnitario", "Preço", num], ["desconto", "Desc. %", num], ["valorLiquido", "Líquido", num],
     ["iva", "IVA", num], ["total", "Total", num], ["anulado", "Estado"]],
@@ -600,6 +584,7 @@ $("#formArtigo").addEventListener("submit", async (e) => {
   $('#formCriar [name="dataDoc"]').value = hoje();
   preencherClientes();
   preencherArtigos();
+  novoToken();
   adicionarLinha();
 
   const vista = location.hash.substring(1);
