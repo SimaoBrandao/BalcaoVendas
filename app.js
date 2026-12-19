@@ -240,7 +240,9 @@ function ligarArtigo(tr) {
     } catch (err) {
       if (este !== pedido) return;
       const naoExiste = err.codigo === "nao_encontrado";
-      nota.textContent = naoExiste ? "Artigo não existe" : "Não foi possível consultar: " + err.message;
+      nota.textContent = naoExiste ? "Artigo não existe"
+        : err.estado === 405 ? "A API instalada ainda não consulta artigos: atualize-a no IIS."
+        : "Não foi possível consultar: " + err.message;
       if (naoExiste) input.setCustomValidity(err.message);
     }
   };
@@ -254,7 +256,7 @@ function adicionarLinha(l = {}) {
     <td><input name="artigo" value="${esc(l.artigo)}" required autocomplete="off" placeholder="escreva o código"><small class="nota-campo" role="status"></small></td>
     <td><input name="descricao" placeholder="(do artigo)"></td>
     <td><input name="quantidade" type="number" step="any" value="${esc(l.quantidade ?? 1)}" class="num"></td>
-    <td><input name="codIva" placeholder="(do artigo)" autocomplete="off"></td>
+    <td><input name="codIva" placeholder="(auto)" autocomplete="off"></td>
     <td><input name="precoUnitario" type="number" step="any" placeholder="(do artigo)"></td>
     <td><input name="desconto" type="number" step="any" min="0" max="100"></td>
     <td><button type="button" class="pequeno" title="Remover linha">✕</button></td>`;

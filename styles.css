@@ -105,6 +105,17 @@ button.pequeno { padding: 3px 9px; font-size: 12px; }
 .etiqueta.ativo { background: #ecf7f1; color: var(--ok); }
 
 .paginacao { display: flex; gap: 8px; align-items: center; margin-top: 10px; color: var(--suave); }
+/* Linhas da venda: código estreito, descrição com o espaço que sobra (um aviso longo não alarga a coluna). */
+#tabLinhas { table-layout: fixed; }
+#tabLinhas input { width: 100%; min-width: 0; }
+#tabLinhas th { overflow: hidden; text-overflow: ellipsis; }
+#tabLinhas th:nth-child(1) { width: 14%; }
+#tabLinhas th:nth-child(2) { width: auto; }
+#tabLinhas th:nth-child(3), #tabLinhas th:nth-child(4), #tabLinhas th:nth-child(6) { width: 10%; }
+#tabLinhas th:nth-child(5) { width: 17%; }
+#tabLinhas th:last-child { width: 48px; }
+#tabLinhas td { vertical-align: top; }
+#tabLinhas td:first-child { white-space: normal; overflow-wrap: anywhere; }
 .nota-campo:empty { display: none; }
 .nota-campo { display: block; margin-top: 2px; color: var(--suave); }
 [name="artigo"]:user-invalid + .nota-campo { color: var(--erro); }
