@@ -141,6 +141,13 @@
         <p class="nota">POST /api/artigos (permissão «artigos»). Só cria: um código que já exista é recusado. O preço é gravado como PVP1 sem IVA, na moeda base.</p>
         <form id="formArtigo" class="cartao">
           <div class="grelha4">
+            <label>Tipo
+              <select name="tipo" required>
+                <option value="">Escolha…</option>
+                <option value="mercadoria">Mercadoria</option>
+                <option value="servico">Serviço</option>
+              </select>
+            </label>
             <label>Código <input name="artigo" maxlength="48" required></label>
             <label>Descrição <input name="descricao" maxlength="50" required></label>
             <label>Unidade <input name="unidade" required></label>

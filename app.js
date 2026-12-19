@@ -451,17 +451,21 @@ $("#formCliente").addEventListener("submit", async (e) => {
   });
 });
 
+const TIPOS_ARTIGO = { mercadoria: "Mercadoria", servico: "Serviço" };
+
 $("#formArtigo").addEventListener("submit", async (e) => {
   e.preventDefault();
   const pedido = dadosForm(e.target);
   if (pedido.precoUnitario !== undefined) pedido.precoUnitario = Number(pedido.precoUnitario);
-  if (!confirm(`Vai GRAVAR o artigo ${pedido.artigo} no PRIMAVERA. Continuar?`)) return;
+  if (!confirm(`Vai GRAVAR o artigo ${pedido.artigo} (${TIPOS_ARTIGO[pedido.tipo]}) no PRIMAVERA. Continuar?`)) return;
   await ocupado(e.submitter, async () => {
     try {
       const r = await api("/api/artigos", { metodo: "POST", corpo: pedido });
       $("#resArtigo").innerHTML =
         mensagem("ok", `Artigo ${r.artigo} gravado no PRIMAVERA.`, "Já pode ser usado no Criar documento.") +
-        ficha([["Código", r.artigo], ["Descrição", r.descricao], ["Unidade", r.unidade], ["Código IVA", r.codIva], ["Preço (PVP1)", num(r.precoUnitario)]]);
+        // Uma API antiga ignora o tipo e grava sempre com o tipo da configuração.
+        (r.tipo ? "" : mensagem("aviso", "A API instalada ainda não grava o tipo: atualize-a no IIS e confirme o tipo deste artigo no PRIMAVERA.")) +
+        ficha([["Código", r.artigo], ["Tipo", TIPOS_ARTIGO[r.tipo]], ["Descrição", r.descricao], ["Unidade", r.unidade], ["Código IVA", r.codIva], ["Preço (PVP1)", num(r.precoUnitario)]]);
     } catch (err) { mostrarErro("#resArtigo", err); }
   });
 });
