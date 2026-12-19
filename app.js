@@ -100,35 +100,6 @@ async function api(caminho, { metodo = "GET", corpo, query, binario = false } = 
   return json;
 }
 
-// ---------- Clientes e artigos de teste (fixos) ----------
-// A API não lista clientes nem artigos. Para as listas de escolha, o Balcão traz aqui os da empresa NOVA.
-// Os cadastrados no Balcão juntam-se à lista até recarregar a página.
-const CLIENTES_TESTE = [
-  { codigo: "VD", nome: "Cliente Indiferenciado" },
-];
-
-// Artigos da NOVA, só para o filtro do explorador (a empresa ainda não tem nenhum). Na venda, os dados do artigo são consultados na API.
-const ARTIGOS_TESTE = [];
-
-// Ao voltar a preencher (ex.: depois de cadastrar), mantém o que estava escolhido.
-function preencherArtigos() {
-  for (const sel of $$("select[data-artigos]")) {
-    const atual = sel.value;
-    sel.innerHTML = '<option value="">(todos)</option>' +
-      ARTIGOS_TESTE.map((a) => `<option value="${esc(a.artigo)}">${esc(a.artigo)} - ${esc(a.descricao)}</option>`).join("");
-    sel.value = atual;
-  }
-}
-
-function preencherClientes() {
-  const opcoes = CLIENTES_TESTE.map((c) => `<option value="${esc(c.codigo)}">${esc(c.codigo)} - ${esc(c.nome)}</option>`).join("");
-  for (const sel of $$("select[data-clientes]")) {
-    const atual = sel.value;
-    sel.innerHTML = (sel.hasAttribute("data-todos") ? '<option value="">(todos)</option>' : "") + opcoes;
-    if (atual) sel.value = atual;
-  }
-}
-
 // ---------- Navegação ----------
 function irPara(vista) {
   $$(".menu button").forEach((b) => b.classList.toggle("ativo", b.dataset.vista === vista));
@@ -473,10 +444,8 @@ $("#formCliente").addEventListener("submit", async (e) => {
   await ocupado(e.submitter, async () => {
     try {
       const r = await api("/api/clientes", { metodo: "POST", corpo: pedido });
-      CLIENTES_TESTE.push({ codigo: r.cliente, nome: r.nome });
-      preencherClientes();
       $("#resCliente").innerHTML =
-        mensagem("ok", `Cliente ${r.cliente} gravado no PRIMAVERA.`, "Já pode ser escolhido no Criar documento (até recarregar a página).") +
+        mensagem("ok", `Cliente ${r.cliente} gravado no PRIMAVERA.`, "Já pode usar este código no Criar documento.") +
         ficha([["Código", r.cliente], ["Nome", r.nome], ["NIF", r.numContribuinte]]);
     } catch (err) { mostrarErro("#resCliente", err); }
   });
@@ -490,8 +459,6 @@ $("#formArtigo").addEventListener("submit", async (e) => {
   await ocupado(e.submitter, async () => {
     try {
       const r = await api("/api/artigos", { metodo: "POST", corpo: pedido });
-      ARTIGOS_TESTE.push({ artigo: r.artigo, descricao: r.descricao });
-      preencherArtigos();
       $("#resArtigo").innerHTML =
         mensagem("ok", `Artigo ${r.artigo} gravado no PRIMAVERA.`, "Já pode ser usado no Criar documento.") +
         ficha([["Código", r.artigo], ["Descrição", r.descricao], ["Unidade", r.unidade], ["Código IVA", r.codIva], ["Preço (PVP1)", num(r.precoUnitario)]]);
@@ -520,8 +487,6 @@ $("#formArtigo").addEventListener("submit", async (e) => {
     $(`${f} [name="dataFinal"]`).value = hoje();
   }
   $('#formCriar [name="dataDoc"]').value = hoje();
-  preencherClientes();
-  preencherArtigos();
   novoToken();
   adicionarLinha();
 

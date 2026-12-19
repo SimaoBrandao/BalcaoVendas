@@ -47,7 +47,7 @@
         <form id="formCriar" class="cartao">
           <div class="grelha4">
             <label>Tipo de documento <select name="tipoDoc" data-tipos required><option value="FA">FA</option></select></label>
-            <label>Cliente <select name="entidade" data-clientes required></select></label>
+            <label>Cliente <input name="entidade" required maxlength="12" autocomplete="off" placeholder="código do cliente"></label>
             <label>Data <input name="dataDoc" type="date"></label>
             <label>Token <input name="token" maxlength="60" required title="Identificador único da venda, preenchido pelo vosso sistema. Não pode repetir-se noutro documento."></label>
           </div>
@@ -99,10 +99,10 @@
           <label>Data final <input name="dataFinal" type="date"></label>
           <label>Tipos de doc. <input name="tiposDoc" placeholder="ex.: FA,FR"></label>
           <label>Séries <input name="series"></label>
-          <label>Cliente <select name="entidade" data-clientes data-todos></select></label>
+          <label>Cliente <input name="entidade" maxlength="12" autocomplete="off" placeholder="código (vazio = todos)"></label>
           <label>Nome contém <input name="nome"></label>
           <label>NIF <input name="numContribuinte"></label>
-          <label>Artigo <select name="artigo" data-artigos></select></label>
+          <label>Artigo <input name="artigo" maxlength="48" autocomplete="off" placeholder="código (vazio = todos)"></label>
           <label>Estado
             <select name="estado"><option value="todos">Todos</option><option value="ativos">Ativos</option><option value="anulados">Anulados</option></select>
           </label>
