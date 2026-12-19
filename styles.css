@@ -56,6 +56,7 @@ input, select, textarea {
   font: inherit; color: var(--texto); padding: 7px 9px; border: 1px solid var(--linha);
   border-radius: 6px; background: #fff; width: 100%;
 }
+label[hidden] { display: none; }
 label.check input { width: auto; }
 input:focus, select:focus, textarea:focus { outline: 2px solid #f1c4c7; border-color: var(--primaria); }
 

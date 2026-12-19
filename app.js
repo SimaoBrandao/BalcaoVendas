@@ -460,20 +460,36 @@ $("#formArtigo").tipo.addEventListener("change", (e) => {
   if (caixa.disabled) caixa.checked = false;
 });
 
+// A descrição só é pedida quando a API diz que a unidade não existe; mudar a unidade volta a escondê-la.
+function pedirDescricaoUnidade(pedir) {
+  const campo = $("#campoUnidadeDescricao"), caixa = $("#formArtigo").unidadeDescricao;
+  campo.hidden = !pedir;
+  caixa.required = pedir;
+  if (pedir) caixa.focus(); else caixa.value = "";
+}
+$("#formArtigo").unidade.addEventListener("input", () => pedirDescricaoUnidade(false));
+
 $("#formArtigo").addEventListener("submit", async (e) => {
   e.preventDefault();
   const pedido = dadosForm(e.target);
   if (pedido.precoUnitario !== undefined) pedido.precoUnitario = Number(pedido.precoUnitario);
-  if (!confirm(`Vai GRAVAR o artigo ${pedido.artigo} (${TIPOS_ARTIGO[pedido.tipo]}, ${pedido.movimentaStock ? "movimenta" : "não movimenta"} stocks) no PRIMAVERA. Continuar?`)) return;
+  if (!confirm(`Vai GRAVAR o artigo ${pedido.artigo} (${TIPOS_ARTIGO[pedido.tipo]}, ${pedido.movimentaStock ? "movimenta" : "não movimenta"} stocks)${pedido.unidadeDescricao ? ` e CRIAR a unidade ${pedido.unidade} (${pedido.unidadeDescricao})` : ""} no PRIMAVERA. Continuar?`)) return;
   await ocupado(e.submitter, async () => {
     try {
       const r = await api("/api/artigos", { metodo: "POST", corpo: pedido });
+      pedirDescricaoUnidade(false);
       $("#resArtigo").innerHTML =
-        mensagem("ok", `Artigo ${r.artigo} gravado no PRIMAVERA.`, "Já pode ser usado no Criar documento.") +
+        mensagem("ok", `Artigo ${r.artigo} gravado no PRIMAVERA${r.unidadeCriada ? `, com a unidade nova ${r.unidade}` : ""}.`, "Já pode ser usado no Criar documento.") +
         // Uma API antiga ignora o tipo e grava sempre com o tipo da configuração.
         (r.movimentaStock !== undefined ? "" : mensagem("aviso", "A API instalada está desatualizada: atualize-a no IIS e confirme no PRIMAVERA o tipo e o movimento de stocks deste artigo.")) +
         ficha([["Código", r.artigo], ["Tipo", TIPOS_ARTIGO[r.tipo]], ["Movimenta stocks", r.movimentaStock === undefined ? "" : r.movimentaStock ? "Sim" : "Não"], ["Descrição", r.descricao], ["Unidade", r.unidade], ["Código IVA", r.codIva], ["Preço (PVP1)", num(r.precoUnitario)]]);
-    } catch (err) { mostrarErro("#resArtigo", err); }
+    } catch (err) {
+      if (err.codigo !== "unidade_inexistente") return mostrarErro("#resArtigo", err);
+      if (pedido.unidadeDescricao) { $("#resArtigo").innerHTML = mensagem("erro", "A API instalada ainda não cria unidades: atualize-a no IIS. Nada foi gravado."); return; }
+      $("#resArtigo").innerHTML = mensagem("aviso", `A unidade ${pedido.unidade} não existe no PRIMAVERA. Nada foi gravado.`,
+        "Se está certa, escreva a descrição da unidade e grave outra vez: é criada com o artigo. Se foi engano, corrija a unidade.");
+      pedirDescricaoUnidade(true);
+    }
   });
 });
 

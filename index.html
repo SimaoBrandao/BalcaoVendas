@@ -150,7 +150,8 @@
             </label>
             <label>Código <input name="artigo" maxlength="48" required></label>
             <label>Descrição <input name="descricao" maxlength="50" required></label>
-            <label>Unidade <input name="unidade" required></label>
+            <label>Unidade <input name="unidade" maxlength="5" required></label>
+            <label id="campoUnidadeDescricao" hidden>Descrição da unidade nova <input name="unidadeDescricao" maxlength="50" placeholder="ex.: Caixa"></label>
             <label>Código IVA <input name="codIva" required></label>
             <label>Preço unit. <input name="precoUnitario" type="number" step="any" min="0"></label>
             <label class="check"><input name="movimentaStock" type="checkbox" disabled> Movimenta stocks</label>
