@@ -453,19 +453,26 @@ $("#formCliente").addEventListener("submit", async (e) => {
 
 const TIPOS_ARTIGO = { mercadoria: "Mercadoria", servico: "Serviço" };
 
+// Só uma mercadoria pode movimentar stocks.
+$("#formArtigo").tipo.addEventListener("change", (e) => {
+  const caixa = $("#formArtigo").movimentaStock;
+  caixa.disabled = e.target.value !== "mercadoria";
+  if (caixa.disabled) caixa.checked = false;
+});
+
 $("#formArtigo").addEventListener("submit", async (e) => {
   e.preventDefault();
   const pedido = dadosForm(e.target);
   if (pedido.precoUnitario !== undefined) pedido.precoUnitario = Number(pedido.precoUnitario);
-  if (!confirm(`Vai GRAVAR o artigo ${pedido.artigo} (${TIPOS_ARTIGO[pedido.tipo]}) no PRIMAVERA. Continuar?`)) return;
+  if (!confirm(`Vai GRAVAR o artigo ${pedido.artigo} (${TIPOS_ARTIGO[pedido.tipo]}, ${pedido.movimentaStock ? "movimenta" : "não movimenta"} stocks) no PRIMAVERA. Continuar?`)) return;
   await ocupado(e.submitter, async () => {
     try {
       const r = await api("/api/artigos", { metodo: "POST", corpo: pedido });
       $("#resArtigo").innerHTML =
         mensagem("ok", `Artigo ${r.artigo} gravado no PRIMAVERA.`, "Já pode ser usado no Criar documento.") +
         // Uma API antiga ignora o tipo e grava sempre com o tipo da configuração.
-        (r.tipo ? "" : mensagem("aviso", "A API instalada ainda não grava o tipo: atualize-a no IIS e confirme o tipo deste artigo no PRIMAVERA.")) +
-        ficha([["Código", r.artigo], ["Tipo", TIPOS_ARTIGO[r.tipo]], ["Descrição", r.descricao], ["Unidade", r.unidade], ["Código IVA", r.codIva], ["Preço (PVP1)", num(r.precoUnitario)]]);
+        (r.movimentaStock !== undefined ? "" : mensagem("aviso", "A API instalada está desatualizada: atualize-a no IIS e confirme no PRIMAVERA o tipo e o movimento de stocks deste artigo.")) +
+        ficha([["Código", r.artigo], ["Tipo", TIPOS_ARTIGO[r.tipo]], ["Movimenta stocks", r.movimentaStock === undefined ? "" : r.movimentaStock ? "Sim" : "Não"], ["Descrição", r.descricao], ["Unidade", r.unidade], ["Código IVA", r.codIva], ["Preço (PVP1)", num(r.precoUnitario)]]);
     } catch (err) { mostrarErro("#resArtigo", err); }
   });
 });
