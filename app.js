@@ -101,8 +101,7 @@ async function api(caminho, { metodo = "GET", corpo, query, binario = false } = 
 }
 
 // ---------- Clientes e artigos de teste (fixos) ----------
-// A API não lista clientes nem artigos: o sistema que a consome envia os seus códigos.
-// Para testar, o Balcão traz aqui os clientes e artigos da empresa de testes (FAPI).
+// A API não lista clientes nem artigos. Para as listas de escolha, o Balcão traz aqui os da empresa de testes (FAPI).
 // Clientes de teste do FAPI que a consola permite escolher. Só se pode selecionar um destes.
 const CLIENTES_TESTE = [
   { codigo: "C1", nome: "CLIENTE 1" },
@@ -113,20 +112,20 @@ const CLIENTES_TESTE = [
   { codigo: "C00002", nome: "CLIENTE TESTE API 2" },
 ];
 
-// Artigos de teste do FAPI (código, descrição e preço de venda PVP1 em AKZ).
+// Artigos de teste do FAPI, só para o filtro do explorador. Na venda, os dados do artigo são consultados na API.
 const ARTIGOS_TESTE = [
-  { artigo: "A1", descricao: "ARTIGO 1", preco: 434259.10 },
-  { artigo: "A2", descricao: "ARTIGO 2", preco: 607962.74 },
-  { artigo: "A3", descricao: "ARTIGO 3", preco: 825092.29 },
-  { artigo: "PV10", descricao: "Implementação do Primavera v10", preco: 93.10 },
-  { artigo: "PV10.", descricao: "IMPLEMENTAÇÃO PRIMAVERA V10 (CBL+ RH)", preco: 93.10 },
-  { artigo: "RV10", descricao: "Renovação Anual", preco: 93.10 },
-  { artigo: "SN001", descricao: "CEM II/ A-L42,5N GRANEL", preco: 133.77 },
-  { artigo: "SN002", descricao: "CEM II/ B-L32.5N SACOS 50kg", preco: 6.14 },
-  { artigo: "TESTE-API-01", descricao: "Artigo de teste da API", preco: 1500 },
-  { artigo: "SV10", descricao: "Suporte técnico Online - Primavera v10 (Valor Mínimo)", preco: 21.91 },
-  { artigo: "V10", descricao: "Instalação + Licença (CBL+ RH)", preco: 93.10 },
-  { artigo: "YSK", descricao: "Adiantamento", preco: 0 },
+  { artigo: "A1", descricao: "ARTIGO 1" },
+  { artigo: "A2", descricao: "ARTIGO 2" },
+  { artigo: "A3", descricao: "ARTIGO 3" },
+  { artigo: "PV10", descricao: "Implementação do Primavera v10" },
+  { artigo: "PV10.", descricao: "IMPLEMENTAÇÃO PRIMAVERA V10 (CBL+ RH)" },
+  { artigo: "RV10", descricao: "Renovação Anual" },
+  { artigo: "SN001", descricao: "CEM II/ A-L42,5N GRANEL" },
+  { artigo: "SN002", descricao: "CEM II/ B-L32.5N SACOS 50kg" },
+  { artigo: "TESTE-API-01", descricao: "Artigo de teste da API" },
+  { artigo: "SV10", descricao: "Suporte técnico Online - Primavera v10 (Valor Mínimo)" },
+  { artigo: "V10", descricao: "Instalação + Licença (CBL+ RH)" },
+  { artigo: "YSK", descricao: "Adiantamento" },
 ];
 
 // Ao voltar a preencher (ex.: depois de cadastrar), mantém o que estava escolhido.
@@ -176,7 +175,7 @@ async function carregarTiposDocumento() {
   try { tipos = await api("/api/documentos-venda/tipos"); }
   catch { return; } // sem permissão ou sem ligação: mantém a opção atual
   // Igual ao editor de vendas do PRIMAVERA: documentos ativos, por ordem alfabética, sem agrupamento.
-  const html = tipos.map((t) => `<option value="${esc(t.documento)}">${esc(t.documento)} - ${esc(t.descricao)}</option>`).join("");
+  const html = tipos.map((t) => `<option value="${esc(t.documento)}" title="${esc(t.descricao)}">${esc(t.documento)}</option>`).join("");
   for (const sel of $$("select[data-tipos]")) {
     const atual = sel.value || "FA";
     sel.innerHTML = html;
@@ -210,107 +209,57 @@ $("#btnEsquecer").addEventListener("click", () => {
 });
 
 // ---------- Criar documento ----------
-// Combobox de artigos: lista os artigos de teste (filtrada pelo texto) e, ao escolher, preenche a descrição e o preço.
-function ligarComboArtigo(tr) {
-  const input = $('[name="artigo"]', tr);
-  const lista = $(".combo-lista", tr);
-  const desc = $('[name="descricao"]', tr);
-  const preco = $('[name="precoUnitario"]', tr);
-  let itens = [], ativo = -1;
-  let preenchido = { descricao: "", preco: "" };   // valores postos pela escolha (para os limpar se o artigo mudar)
-
-  const fechar = () => { lista.hidden = true; input.setAttribute("aria-expanded", "false"); ativo = -1; };
-  const marcar = (i) => {
-    ativo = i;
-    $$("li", lista).forEach((li, k) => li.classList.toggle("ativo", k === i));
-    const li = $$("li", lista)[i];
-    if (li) li.scrollIntoView({ block: "nearest" });
+// Artigo da linha: ao sair do campo do código, consulta-o na API e preenche a descrição, o IVA e o preço.
+function ligarArtigo(tr) {
+  const campo = (nome) => $(`[name="${nome}"]`, tr);
+  const input = campo("artigo"), nota = $(".nota-campo", tr);
+  let pedido = 0;
+  const limpar = () => {
+    pedido++;                                        // uma resposta atrasada do código anterior é ignorada
+    for (const n of ["descricao", "codIva", "precoUnitario"]) campo(n).value = "";
+    campo("codIva").title = "";
+    delete tr.dataset.codIva;
+    nota.textContent = "";
+    input.setCustomValidity("");
   };
-  const desenhar = () => {
-    lista.innerHTML = (itens.length
-      ? itens.map((a, k) => `<li role="option" data-i="${k}" title="${esc(a.descricao)}">${esc(a.artigo)}</li>`).join("")
-      : `<li class="vazio">Sem artigos</li>`);
-    lista.hidden = false;
-    input.setAttribute("aria-expanded", "true");
-    ativo = -1;
+  const consultar = async () => {
+    limpar();
+    const codigo = input.value.trim(), este = pedido;
+    if (!codigo) return;
+    nota.textContent = "a consultar…";
+    try {
+      const a = await api("/api/artigos", { query: { codigo } });
+      if (este !== pedido) return;
+      input.value = a.artigo;
+      campo("descricao").value = a.descricao ?? "";
+      campo("codIva").value = tr.dataset.codIva = a.codIva ?? "";
+      campo("codIva").title = `Taxa: ${num(a.taxaIva)} %`;
+      campo("precoUnitario").value = a.precoUnitario ?? "";
+      nota.textContent = a.anulado ? "Artigo anulado" : "";
+      input.setCustomValidity(a.anulado ? `O artigo ${a.artigo} está anulado no PRIMAVERA.` : "");
+    } catch (err) {
+      if (este !== pedido) return;
+      const naoExiste = err.codigo === "nao_encontrado";
+      nota.textContent = naoExiste ? "Artigo não existe" : "Não foi possível consultar: " + err.message;
+      if (naoExiste) input.setCustomValidity(err.message);
+    }
   };
-  const preencher = (a) => {
-    desc.value = a.descricao || "";
-    preco.value = a.preco != null && a.preco !== "" ? String(a.preco) : "";
-    preenchido = { descricao: desc.value, preco: preco.value };
-  };
-  const limparPreenchido = () => {
-    if (desc.value === preenchido.descricao) desc.value = "";
-    if (preco.value === preenchido.preco) preco.value = "";
-    preenchido = { descricao: "", preco: "" };
-  };
-  const escolher = (a) => {
-    input.value = a.artigo;
-    preencher(a);
-    fechar();
-    $('[name="quantidade"]', tr).focus();
-  };
-  const pesquisar = (texto) => {
-    const t = texto.toUpperCase();
-    itens = ARTIGOS_TESTE.filter((a) => !t || a.artigo.toUpperCase().includes(t) || a.descricao.toUpperCase().includes(t));
-    desenhar();
-  };
-  const procurar = (codigo) => ARTIGOS_TESTE.find((a) => a.artigo.toUpperCase() === codigo.toUpperCase());
-
-  input.addEventListener("focus", () => pesquisar(input.value.trim()));
-  input.addEventListener("input", () => {
-    const texto = input.value.trim();
-    limparPreenchido();
-    pesquisar(texto);
-  });
-  input.addEventListener("keydown", (e) => {
-    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-      e.preventDefault();
-      if (lista.hidden) { pesquisar(input.value.trim()); return; }
-      if (!itens.length) return;
-      marcar(e.key === "ArrowDown" ? (ativo + 1) % itens.length : (ativo <= 0 ? itens.length - 1 : ativo - 1));
-    } else if (e.key === "Enter" && !lista.hidden) {
-      e.preventDefault();
-      const texto = input.value.trim().toUpperCase();
-      const a = itens[ativo] || itens.find((x) => String(x.artigo).toUpperCase() === texto) || (itens.length === 1 ? itens[0] : null);
-      if (a) escolher(a); else fechar();
-    } else if (e.key === "Escape") fechar();
-  });
-  input.addEventListener("blur", () => setTimeout(() => {
-    if (document.activeElement === input) return;
-    fechar();
-    // Código escrito à mão que corresponde a um artigo: preenche como se tivesse sido escolhido.
-    const a = procurar(input.value.trim());
-    if (a && !desc.value && !preco.value) preencher(a);
-  }, 150));
-  // mousedown (não click) para escolher antes do blur do input
-  lista.addEventListener("mousedown", (e) => {
-    e.preventDefault();
-    const li = e.target.closest("li[data-i]");
-    if (li) escolher(itens[Number(li.dataset.i)]);
-  });
-  $(".combo-seta", tr).addEventListener("mousedown", (e) => {
-    e.preventDefault();
-    if (!lista.hidden) { fechar(); return; }
-    if (document.activeElement !== input) input.focus(); else pesquisar(input.value.trim());
-  });
+  // «change»: ao perder o foco (ou com Enter), se o código mudou.
+  input.addEventListener("change", () => { tr.consulta = consultar(); });
 }
 
 function adicionarLinha(l = {}) {
   const tr = document.createElement("tr");
   tr.innerHTML = `
-    <td><div class="combo">
-      <input name="artigo" value="${esc(l.artigo)}" required autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" placeholder="escolha ou escreva o código">
-      <button type="button" class="combo-seta" tabindex="-1" aria-label="Mostrar artigos">▾</button>
-      <ul class="combo-lista" role="listbox" hidden></ul>
-    </div></td>
+    <td><input name="artigo" value="${esc(l.artigo)}" required autocomplete="off" placeholder="escreva o código"><small class="nota-campo" role="status"></small></td>
     <td><input name="descricao" placeholder="(do artigo)"></td>
     <td><input name="quantidade" type="number" step="any" value="${esc(l.quantidade ?? 1)}" class="num"></td>
+    <td><input name="codIva" placeholder="(do artigo)" autocomplete="off"></td>
     <td><input name="precoUnitario" type="number" step="any" placeholder="(do artigo)"></td>
     <td><input name="desconto" type="number" step="any" min="0" max="100"></td>
     <td><button type="button" class="pequeno" title="Remover linha">✕</button></td>`;
   $("button.pequeno", tr).addEventListener("click", () => tr.remove());
-  ligarComboArtigo(tr);
+  ligarArtigo(tr);
   $("#tabLinhas tbody").appendChild(tr);
 }
 
@@ -327,15 +276,20 @@ function novoToken() {
 $("#formCriar").addEventListener("submit", async (e) => {
   e.preventDefault();
   const botao = $("#btnGravar");
+  // Com Enter, a consulta do artigo pode ainda estar a decorrer.
+  await ocupado(botao, () => Promise.all($$("#tabLinhas tbody tr").map((tr) => tr.consulta)));
+  if (!e.target.reportValidity()) return;
   const pedido = dadosForm(e.target);
   // Os campos das linhas também estão no formulário: só vão dentro de «linhas».
-  for (const campo of ["artigo", "descricao", "quantidade", "precoUnitario", "desconto"]) delete pedido[campo];
+  for (const campo of ["artigo", "descricao", "quantidade", "codIva", "precoUnitario", "desconto"]) delete pedido[campo];
   pedido.linhas = $$("#tabLinhas tbody tr").map((tr) => {
     const l = {};
     for (const i of $$("input", tr)) {
       if (i.value.trim() === "") continue;
       l[i.name] = i.type === "number" ? Number(i.value) : i.value.trim();
     }
+    // IVA igual ao da ficha: não se envia, para o PRIMAVERA aplicar o regime do cliente (ex.: isento).
+    if (l.codIva === tr.dataset.codIva) delete l.codIva;
     return l;
   });
   if (!pedido.linhas.length) { toast("Adicione pelo menos uma linha."); return; }
@@ -552,10 +506,10 @@ $("#formArtigo").addEventListener("submit", async (e) => {
   await ocupado(e.submitter, async () => {
     try {
       const r = await api("/api/artigos", { metodo: "POST", corpo: pedido });
-      ARTIGOS_TESTE.push({ artigo: r.artigo, descricao: r.descricao, preco: r.precoUnitario ?? 0 });
+      ARTIGOS_TESTE.push({ artigo: r.artigo, descricao: r.descricao });
       preencherArtigos();
       $("#resArtigo").innerHTML =
-        mensagem("ok", `Artigo ${r.artigo} gravado no PRIMAVERA.`, "Já pode ser escolhido nas linhas do Criar documento (até recarregar a página).") +
+        mensagem("ok", `Artigo ${r.artigo} gravado no PRIMAVERA.`, "Já pode ser usado no Criar documento.") +
         ficha([["Código", r.artigo], ["Descrição", r.descricao], ["Unidade", r.unidade], ["Código IVA", r.codIva], ["Preço (PVP1)", num(r.precoUnitario)]]);
     } catch (err) { mostrarErro("#resArtigo", err); }
   });
