@@ -101,32 +101,14 @@ async function api(caminho, { metodo = "GET", corpo, query, binario = false } = 
 }
 
 // ---------- Clientes e artigos de teste (fixos) ----------
-// A API não lista clientes nem artigos. Para as listas de escolha, o Balcão traz aqui os da empresa de testes (FAPI).
-// Clientes de teste do FAPI que a consola permite escolher. Só se pode selecionar um destes.
+// A API não lista clientes nem artigos. Para as listas de escolha, o Balcão traz aqui os da empresa NOVA.
+// Os cadastrados no Balcão juntam-se à lista até recarregar a página.
 const CLIENTES_TESTE = [
-  { codigo: "C1", nome: "CLIENTE 1" },
-  { codigo: "C2", nome: "CLIENTE 2" },
-  { codigo: "C4", nome: "CLIENTE 4" },
-  { codigo: "C5", nome: "CLIENTE 5" },
-  { codigo: "C00001", nome: "CLIENTE TESTE API, LDA" },
-  { codigo: "C00002", nome: "CLIENTE TESTE API 2" },
+  { codigo: "VD", nome: "Cliente Indiferenciado" },
 ];
 
-// Artigos de teste do FAPI, só para o filtro do explorador. Na venda, os dados do artigo são consultados na API.
-const ARTIGOS_TESTE = [
-  { artigo: "A1", descricao: "ARTIGO 1" },
-  { artigo: "A2", descricao: "ARTIGO 2" },
-  { artigo: "A3", descricao: "ARTIGO 3" },
-  { artigo: "PV10", descricao: "Implementação do Primavera v10" },
-  { artigo: "PV10.", descricao: "IMPLEMENTAÇÃO PRIMAVERA V10 (CBL+ RH)" },
-  { artigo: "RV10", descricao: "Renovação Anual" },
-  { artigo: "SN001", descricao: "CEM II/ A-L42,5N GRANEL" },
-  { artigo: "SN002", descricao: "CEM II/ B-L32.5N SACOS 50kg" },
-  { artigo: "TESTE-API-01", descricao: "Artigo de teste da API" },
-  { artigo: "SV10", descricao: "Suporte técnico Online - Primavera v10 (Valor Mínimo)" },
-  { artigo: "V10", descricao: "Instalação + Licença (CBL+ RH)" },
-  { artigo: "YSK", descricao: "Adiantamento" },
-];
+// Artigos da NOVA, só para o filtro do explorador (a empresa ainda não tem nenhum). Na venda, os dados do artigo são consultados na API.
+const ARTIGOS_TESTE = [];
 
 // Ao voltar a preencher (ex.: depois de cadastrar), mantém o que estava escolhido.
 function preencherArtigos() {
