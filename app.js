@@ -210,7 +210,11 @@ function ligarArtigo(tr) {
   // Num conjunto, mudar a quantidade muda as quantidades dos componentes.
   campo("quantidade").addEventListener("change", () => { if (tr.dataset.conjunto) mostrarComponentes(tr); });
   campo("desconto").addEventListener("change", () => {
-    for (const linha of tr.componentes || []) linha.cells[5].textContent = campo("desconto").value;
+    for (const linha of tr.componentes || []) {
+      const d = $('[data-campo="desconto"]', linha);
+      if (!d.dataset.editado) d.value = campo("desconto").value;
+    }
+    totalConjunto(tr);
   });
 }
 
@@ -230,9 +234,10 @@ function tirarComponentes(tr) {
   tr.componentes = null;
 }
 
-// Mostra, logo abaixo da linha do conjunto, uma linha por componente com as colunas preenchidas
+// Mostra, logo abaixo da linha do conjunto, uma linha por componente, em caixas como as outras linhas
 // (artigo, descrição, quantidade, IVA, preço e desconto), como o PRIMAVERA as vai pôr no documento.
-// São só de leitura: não vão no pedido (o PRIMAVERA gera-as a partir do conjunto).
+// Preço, desconto e descrição podem ser alterados: vão no pedido em «componentes» da linha do conjunto.
+// Artigo, quantidade e IVA ficam bloqueados (vêm do conjunto e da linha do conjunto).
 // Dados de GET /api/artigos/conjunto: quantidade, preço (PVP1 sem IVA), armazém e localização de cada componente.
 async function mostrarComponentes(tr) {
   const codigo = $('[name="artigo"]', tr).value.trim();
@@ -240,32 +245,73 @@ async function mostrarComponentes(tr) {
   const preco = $('[name="precoUnitario"]', tr);
   const versao = (tr.versaoConjunto = (tr.versaoConjunto || 0) + 1);   // ignora respostas de pedidos anteriores
   preco.placeholder = "a calcular…";
+
+  // Valores já alterados à mão (ao mudar a quantidade, as linhas são refeitas e mantêm-nos).
+  const alterados = new Map((tr.componentes || []).map((linha, i) => [i, {
+    preco: $('[data-campo="precoUnitario"]', linha).value,
+    desconto: $('[data-campo="desconto"]', linha),
+    descricao: $('[data-campo="descricao"]', linha).value,
+  }]));
+
   try {
     const c = await api("/api/artigos/conjunto", { query: { codigo, quantidade } });
     if (versao !== tr.versaoConjunto || !tr.dataset.conjunto) return;   // a linha mudou entretanto
     tirarComponentes(tr);
-    const desconto = $('[name="desconto"]', tr).value;                  // o desconto da linha aplica-se a cada componente
-    tr.componentes = c.componentes.map((x) => {
+    const descontoConjunto = $('[name="desconto"]', tr).value;          // aplica-se a cada componente (a API faz o mesmo)
+    tr.componentes = c.componentes.map((x, i) => {
+      const antes = alterados.get(i);
       const linha = document.createElement("tr");
       linha.className = "componente";
+      linha.dataset.artigo = x.artigo;
       linha.title = `Componente do conjunto ${c.artigo} · armazém ${x.armazem}, localização ${x.localizacao}`;
       linha.innerHTML = `
-        <td><span class="marca">↳</span> ${esc(x.artigo)}</td>
-        <td>${esc(x.descricao)}</td>
-        <td class="num">${num(x.quantidade)} <small>${esc(x.unidade)}</small></td>
-        <td>${esc(x.codIva)}</td>
-        <td class="num">${x.precoUnitario == null ? "<small>sem preço</small>" : num(x.precoUnitario)}</td>
-        <td class="num">${esc(desconto)}</td>
+        <td><div class="cod-componente"><span class="marca">↳</span><input data-campo="artigo" value="${esc(x.artigo)}" disabled></div></td>
+        <td><input data-campo="descricao" value="${esc(antes?.descricao || x.descricao)}" data-original="${esc(x.descricao)}"></td>
+        <td><input data-campo="quantidade" class="num" value="${esc(x.quantidade)}" disabled title="${esc(x.unidade)}"></td>
+        <td><input data-campo="codIva" value="${esc(x.codIva)}" disabled></td>
+        <td><input data-campo="precoUnitario" type="number" step="any" min="0" value="${esc(antes?.preco ?? x.precoUnitario ?? "")}"
+             data-original="${esc(x.precoUnitario ?? "")}" placeholder="sem preço"></td>
+        <td><input data-campo="desconto" type="number" step="any" min="0" max="100"
+             value="${esc(antes?.desconto.dataset.editado ? antes.desconto.value : descontoConjunto)}"></td>
         <td></td>`;
+      const desc = $('[data-campo="desconto"]', linha);
+      if (antes?.desconto.dataset.editado) desc.dataset.editado = "1";
+      desc.addEventListener("input", () => { desc.dataset.editado = "1"; totalConjunto(tr); });
+      $('[data-campo="precoUnitario"]', linha).addEventListener("input", () => totalConjunto(tr));
       return linha;
     });
     tr.after(...tr.componentes);
-    // O total do conjunto aparece no campo do preço (bloqueado): soma dos componentes, sem IVA.
-    preco.title = "Total do conjunto sem IVA (soma dos componentes)";
-    preco.placeholder = num(c.totalSemIva);
+    preco.title = "Total do conjunto sem IVA (soma dos componentes, com os descontos)";
+    totalConjunto(tr);
   } catch (err) {
     if (versao === tr.versaoConjunto) { preco.placeholder = "(componentes)"; toast("Não foi possível ler os componentes: " + err.message); }
   }
+}
+
+// Total do conjunto sem IVA (quantidade × preço − desconto de cada componente), no campo do preço (bloqueado).
+function totalConjunto(tr) {
+  let total = 0;
+  for (const linha of tr.componentes || []) {
+    const v = (campo) => Number($(`[data-campo="${campo}"]`, linha).value) || 0;
+    total += v("quantidade") * v("precoUnitario") * (1 - v("desconto") / 100);
+  }
+  $('[name="precoUnitario"]', tr).placeholder = num(Math.round(total * 100) / 100);
+}
+
+// Alterações aos componentes para o pedido: só os campos diferentes dos do PRIMAVERA
+// (preço, descrição e um desconto alterado à mão; o desconto da linha do conjunto já se aplica a todos).
+function componentesDoPedido(tr) {
+  const lista = [];
+  for (const linha of tr.componentes || []) {
+    const valor = (campo) => $(`[data-campo="${campo}"]`, linha);
+    const c = { artigo: linha.dataset.artigo };
+    const preco = valor("precoUnitario"), desc = valor("descricao"), desconto = valor("desconto");
+    if (preco.value.trim() !== "" && preco.value !== preco.dataset.original) c.precoUnitario = Number(preco.value);
+    if (desc.value.trim() !== "" && desc.value.trim() !== desc.dataset.original) c.descricao = desc.value.trim();
+    if (desconto.dataset.editado && desconto.value.trim() !== "") c.desconto = Number(desconto.value);
+    if (Object.keys(c).length > 1) lista.push(c);
+  }
+  return lista;
 }
 
 function adicionarLinha(l = {}) {
@@ -311,6 +357,11 @@ $("#formCriar").addEventListener("submit", async (e) => {
     }
     // IVA igual ao da ficha: não se envia, para o PRIMAVERA aplicar o regime do cliente (ex.: isento).
     if (l.codIva === tr.dataset.codIva) delete l.codIva;
+    // Conjunto: preços, descontos e descrições alterados nos componentes.
+    if (tr.dataset.conjunto) {
+      const componentes = componentesDoPedido(tr);
+      if (componentes.length) l.componentes = componentes;
+    }
     return l;
   });
   if (!pedido.linhas.length) { toast("Adicione pelo menos uma linha."); return; }
