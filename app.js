@@ -174,6 +174,7 @@ function ligarArtigo(tr) {
     delete tr.dataset.codIva;
     nota.textContent = "";
     input.setCustomValidity("");
+    marcarConjunto(tr, false);
   };
   const consultar = async () => {
     limpar();
@@ -190,6 +191,11 @@ function ligarArtigo(tr) {
       campo("precoUnitario").value = a.precoUnitario ?? "";
       nota.textContent = a.anulado ? "Artigo anulado" : "";
       input.setCustomValidity(a.anulado ? `O artigo ${a.artigo} está anulado no PRIMAVERA.` : "");
+      // Conjunto (kit): na venda o PRIMAVERA põe os componentes; mostra-os por baixo da linha.
+      if (a.conjunto) {
+        marcarConjunto(tr, true);
+        await mostrarComponentes(tr);
+      }
     } catch (err) {
       if (este !== pedido) return;
       const naoExiste = err.codigo === "nao_encontrado";
@@ -201,10 +207,54 @@ function ligarArtigo(tr) {
   };
   // «change»: ao perder o foco (ou com Enter), se o código mudou.
   input.addEventListener("change", () => { tr.consulta = consultar(); });
+  // Num conjunto, mudar a quantidade muda as quantidades dos componentes.
+  campo("quantidade").addEventListener("change", () => { if (tr.dataset.conjunto) mostrarComponentes(tr); });
+}
+
+// ---------- Conjuntos de artigos (kits) ----------
+// O preço de um conjunto é o dos componentes: o campo do preço fica bloqueado (a API recusaria um preço nesta linha).
+function marcarConjunto(tr, conjunto) {
+  const preco = $('[name="precoUnitario"]', tr);
+  preco.disabled = conjunto;
+  preco.placeholder = conjunto ? "(componentes)" : "(do artigo)";
+  if (conjunto) { preco.value = ""; tr.dataset.conjunto = "1"; }
+  else { delete tr.dataset.conjunto; tirarComponentes(tr); }
+}
+
+// Retira a linha extra com os componentes de um conjunto (se existir).
+function tirarComponentes(tr) {
+  if (tr.componentes) tr.componentes.parentNode?.removeChild(tr.componentes);
+  tr.componentes = null;
+}
+
+// Linha extra, logo abaixo da linha do conjunto, com os componentes que o PRIMAVERA vai acrescentar à venda
+// (GET /api/artigos/conjunto: quantidade, preço, armazém e localização de cada componente).
+async function mostrarComponentes(tr) {
+  const codigo = $('[name="artigo"]', tr).value.trim();
+  const quantidade = Number($('[name="quantidade"]', tr).value) || 1;
+  if (!tr.componentes) {
+    tr.componentes = document.createElement("tr");
+    tr.componentes.className = "componentes";
+    tr.after(tr.componentes);
+  }
+  tr.componentes.innerHTML = `<td colspan="7"><small>A consultar os componentes do conjunto…</small></td>`;
+  try {
+    const c = await api("/api/artigos/conjunto", { query: { codigo, quantidade } });
+    if (!tr.componentes) return;                       // a linha mudou entretanto
+    const linhas = c.componentes.map((x) =>
+      `<li><strong>${esc(x.artigo)}</strong> ${esc(x.descricao)} — ${num(x.quantidade)} ${esc(x.unidade)} × ${x.precoUnitario == null ? "sem preço" : num(x.precoUnitario)}` +
+      ` <span class="arm">${esc(x.armazem)}/${esc(x.localizacao)}</span></li>`).join("");
+    tr.componentes.innerHTML = `<td colspan="7"><div class="conjunto">
+      <span>Conjunto: o PRIMAVERA acrescenta ${c.componentes.length} componentes · total sem IVA ${num(c.totalSemIva)} ${esc(c.moeda)}</span>
+      <ul>${linhas}</ul></div></td>`;
+  } catch (err) {
+    if (tr.componentes) tr.componentes.innerHTML = `<td colspan="7"><small>Não foi possível ler os componentes: ${esc(err.message)}</small></td>`;
+  }
 }
 
 function adicionarLinha(l = {}) {
   const tr = document.createElement("tr");
+  tr.className = "linha";                              // as linhas «componentes» de um conjunto não são linhas do pedido
   tr.innerHTML = `
     <td><input name="artigo" value="${esc(l.artigo)}" required autocomplete="off" placeholder="escreva o código"><small class="nota-campo" role="status"></small></td>
     <td><input name="descricao" placeholder="(do artigo)"></td>
@@ -213,7 +263,7 @@ function adicionarLinha(l = {}) {
     <td><input name="precoUnitario" type="number" step="any" placeholder="(do artigo)"></td>
     <td><input name="desconto" type="number" step="any" min="0" max="100"></td>
     <td><button type="button" class="pequeno" title="Remover linha">✕</button></td>`;
-  $("button.pequeno", tr).addEventListener("click", () => tr.remove());
+  $("button.pequeno", tr).addEventListener("click", () => { tirarComponentes(tr); tr.parentNode.removeChild(tr); });
   ligarArtigo(tr);
   $("#tabLinhas tbody").appendChild(tr);
 }
@@ -232,12 +282,12 @@ $("#formCriar").addEventListener("submit", async (e) => {
   e.preventDefault();
   const botao = $("#btnGravar");
   // Com Enter, a consulta do artigo pode ainda estar a decorrer.
-  await ocupado(botao, () => Promise.all($$("#tabLinhas tbody tr").map((tr) => tr.consulta)));
+  await ocupado(botao, () => Promise.all($$("#tabLinhas tbody tr.linha").map((tr) => tr.consulta)));
   if (!e.target.reportValidity()) return;
   const pedido = dadosForm(e.target);
   // Os campos das linhas também estão no formulário: só vão dentro de «linhas».
   for (const campo of ["artigo", "descricao", "quantidade", "codIva", "precoUnitario", "desconto"]) delete pedido[campo];
-  pedido.linhas = $$("#tabLinhas tbody tr").map((tr) => {
+  pedido.linhas = $$("#tabLinhas tbody tr.linha").map((tr) => {
     const l = {};
     for (const i of $$("input", tr)) {
       if (i.value.trim() === "") continue;
