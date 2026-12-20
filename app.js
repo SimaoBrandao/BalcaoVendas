@@ -209,6 +209,9 @@ function ligarArtigo(tr) {
   input.addEventListener("change", () => { tr.consulta = consultar(); });
   // Num conjunto, mudar a quantidade muda as quantidades dos componentes.
   campo("quantidade").addEventListener("change", () => { if (tr.dataset.conjunto) mostrarComponentes(tr); });
+  campo("desconto").addEventListener("change", () => {
+    for (const linha of tr.componentes || []) linha.cells[5].textContent = campo("desconto").value;
+  });
 }
 
 // ---------- Conjuntos de artigos (kits) ----------
@@ -221,34 +224,47 @@ function marcarConjunto(tr, conjunto) {
   else { delete tr.dataset.conjunto; tirarComponentes(tr); }
 }
 
-// Retira a linha extra com os componentes de um conjunto (se existir).
+// Retira as linhas dos componentes de um conjunto (se existirem).
 function tirarComponentes(tr) {
-  if (tr.componentes) tr.componentes.parentNode?.removeChild(tr.componentes);
+  for (const linha of tr.componentes || []) linha.parentNode?.removeChild(linha);
   tr.componentes = null;
 }
 
-// Linha extra, logo abaixo da linha do conjunto, com os componentes que o PRIMAVERA vai acrescentar à venda
-// (GET /api/artigos/conjunto: quantidade, preço, armazém e localização de cada componente).
+// Mostra, logo abaixo da linha do conjunto, uma linha por componente com as colunas preenchidas
+// (artigo, descrição, quantidade, IVA, preço e desconto), como o PRIMAVERA as vai pôr no documento.
+// São só de leitura: não vão no pedido (o PRIMAVERA gera-as a partir do conjunto).
+// Dados de GET /api/artigos/conjunto: quantidade, preço (PVP1 sem IVA), armazém e localização de cada componente.
 async function mostrarComponentes(tr) {
   const codigo = $('[name="artigo"]', tr).value.trim();
   const quantidade = Number($('[name="quantidade"]', tr).value) || 1;
-  if (!tr.componentes) {
-    tr.componentes = document.createElement("tr");
-    tr.componentes.className = "componentes";
-    tr.after(tr.componentes);
-  }
-  tr.componentes.innerHTML = `<td colspan="7"><small>A consultar os componentes do conjunto…</small></td>`;
+  const preco = $('[name="precoUnitario"]', tr);
+  const versao = (tr.versaoConjunto = (tr.versaoConjunto || 0) + 1);   // ignora respostas de pedidos anteriores
+  preco.placeholder = "a calcular…";
   try {
     const c = await api("/api/artigos/conjunto", { query: { codigo, quantidade } });
-    if (!tr.componentes) return;                       // a linha mudou entretanto
-    const linhas = c.componentes.map((x) =>
-      `<li><strong>${esc(x.artigo)}</strong> ${esc(x.descricao)} — ${num(x.quantidade)} ${esc(x.unidade)} × ${x.precoUnitario == null ? "sem preço" : num(x.precoUnitario)}` +
-      ` <span class="arm">${esc(x.armazem)}/${esc(x.localizacao)}</span></li>`).join("");
-    tr.componentes.innerHTML = `<td colspan="7"><div class="conjunto">
-      <span>Conjunto: o PRIMAVERA acrescenta ${c.componentes.length} componentes · total sem IVA ${num(c.totalSemIva)} ${esc(c.moeda)}</span>
-      <ul>${linhas}</ul></div></td>`;
+    if (versao !== tr.versaoConjunto || !tr.dataset.conjunto) return;   // a linha mudou entretanto
+    tirarComponentes(tr);
+    const desconto = $('[name="desconto"]', tr).value;                  // o desconto da linha aplica-se a cada componente
+    tr.componentes = c.componentes.map((x) => {
+      const linha = document.createElement("tr");
+      linha.className = "componente";
+      linha.title = `Componente do conjunto ${c.artigo} · armazém ${x.armazem}, localização ${x.localizacao}`;
+      linha.innerHTML = `
+        <td><span class="marca">↳</span> ${esc(x.artigo)}</td>
+        <td>${esc(x.descricao)}</td>
+        <td class="num">${num(x.quantidade)} <small>${esc(x.unidade)}</small></td>
+        <td>${esc(x.codIva)}</td>
+        <td class="num">${x.precoUnitario == null ? "<small>sem preço</small>" : num(x.precoUnitario)}</td>
+        <td class="num">${esc(desconto)}</td>
+        <td></td>`;
+      return linha;
+    });
+    tr.after(...tr.componentes);
+    // O total do conjunto aparece no campo do preço (bloqueado): soma dos componentes, sem IVA.
+    preco.title = "Total do conjunto sem IVA (soma dos componentes)";
+    preco.placeholder = num(c.totalSemIva);
   } catch (err) {
-    if (tr.componentes) tr.componentes.innerHTML = `<td colspan="7"><small>Não foi possível ler os componentes: ${esc(err.message)}</small></td>`;
+    if (versao === tr.versaoConjunto) { preco.placeholder = "(componentes)"; toast("Não foi possível ler os componentes: " + err.message); }
   }
 }
 

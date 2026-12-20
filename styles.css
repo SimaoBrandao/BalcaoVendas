@@ -108,11 +108,11 @@ button.pequeno { padding: 3px 9px; font-size: 12px; }
 .paginacao { display: flex; gap: 8px; align-items: center; margin-top: 10px; color: var(--suave); }
 /* Linhas da venda: código estreito, descrição com o espaço que sobra (um aviso longo não alarga a coluna). */
 #tabLinhas { table-layout: fixed; }
-/* Componentes de um conjunto, por baixo da linha do conjunto */
-#tabLinhas tr.componentes td { padding-top: 0; }
-#tabLinhas .conjunto { background: #f6f8fb; border-left: 3px solid var(--primaria); padding: 6px 10px; font-size: 0.85em; }
-#tabLinhas .conjunto ul { margin: 4px 0 0; padding-left: 18px; }
-#tabLinhas .conjunto .arm { color: #888; }
+/* Componentes de um conjunto: linhas da tabela, só de leitura, por baixo da linha do conjunto */
+#tabLinhas tr.componente td { background: #f7f8fa; color: #444; font-size: 0.92em; padding-top: 6px; padding-bottom: 6px; }
+#tabLinhas tr.componente td:first-child { padding-left: 14px; }
+#tabLinhas tr.componente .marca { color: var(--primaria); margin-right: 2px; }
+#tabLinhas tr.componente small { color: #888; }
 #tabLinhas input { width: 100%; min-width: 0; }
 #tabLinhas th { overflow: hidden; text-overflow: ellipsis; }
 #tabLinhas th:nth-child(1) { width: 14%; }
