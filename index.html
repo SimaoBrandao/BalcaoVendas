@@ -27,21 +27,18 @@
       <!-- LIGAÇÃO -->
       <section id="vista-ligacao" class="vista ativa">
         <h1>Ligação à API</h1>
-        <p class="nota">O endereço e a chave da API estão cifrados num ficheiro do repositório do Balcão. Nada fica guardado neste browser: ao abrir o site, a ligação é lida do ficheiro e o Balcão liga sozinho; o que alterar aqui passa a valer para todos.</p>
-        <form id="formEntrar" class="cartao grelha2" hidden>
-          <label>Senha do Balcão
-            <input id="senhaBalcao" type="password" autocomplete="current-password" required>
-          </label>
-          <div class="acoes"><button type="submit" class="primario">Entrar</button></div>
-        </form>
-        <form id="formLigacao" class="cartao grelha2" hidden>
+        <p class="nota">Ao abrir o site, o endereço e a chave são lidos do ficheiro <strong>ligacao.json</strong> e o Balcão liga sozinho. O que alterar aqui fica gravado nesse ficheiro e passa a valer para todos.</p>
+        <form id="formLigacao" class="cartao grelha2">
           <label>Endereço da API
             <input id="apiUrl" type="url" placeholder="http://localhost:9010" required>
           </label>
           <label>Chave (X-Api-Key)
-            <input id="apiChave" type="password" autocomplete="off">
+            <input id="apiChave" type="password" autocomplete="off" required>
           </label>
-          <div class="acoes"><button type="submit" class="primario">Gravar e ligar</button> <button type="button" id="btnSair">Sair</button></div>
+          <label id="campoSenha" hidden>Senha para gravar
+            <input id="senhaGravar" type="password" autocomplete="off">
+          </label>
+          <div class="acoes"><button type="submit" class="primario">Gravar e ligar</button></div>
         </form>
         <div id="resLigacao"></div>
       </section>
