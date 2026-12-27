@@ -50,16 +50,8 @@ async function ocupado(botao, fn) {
 }
 
 // ---------- Configuração e chamadas à API ----------
-const cfg = {
-  get url() { return (localStorage.getItem("pva.url") || "").replace(/\/+$/, ""); },
-  set url(v) { localStorage.setItem("pva.url", v.replace(/\/+$/, "")); },
-  get chave() { return sessionStorage.getItem("pva.chave") || localStorage.getItem("pva.chave") || ""; },
-  guardarChave(v, lembrar) {
-    sessionStorage.setItem("pva.chave", v);
-    if (lembrar) localStorage.setItem("pva.chave", v); else localStorage.removeItem("pva.chave");
-  },
-  esquecerChave() { sessionStorage.removeItem("pva.chave"); localStorage.removeItem("pva.chave"); },
-};
+// A ligação está cifrada em ligacao.json, no repositório. Aqui fica só em memória: nada é guardado no browser.
+const cfg = { url: "", chave: "" };
 
 class ErroApi extends Error {
   constructor(message, estado, codigo, referencia) {
@@ -69,7 +61,7 @@ class ErroApi extends Error {
 }
 
 async function api(caminho, { metodo = "GET", corpo, query, binario = false } = {}) {
-  if (!cfg.url || !cfg.chave) throw new ErroApi("Configure primeiro o endereço e a chave em «Ligação».", 0);
+  if (!cfg.url || !cfg.chave) throw new ErroApi("Entre e configure primeiro a ligação em «Ligação».", 0);
 
   const url = new URL(cfg.url + caminho);
   if (query) for (const [k, v] of Object.entries(query)) if (v !== undefined && v !== null && v !== "") url.searchParams.set(k, v);
@@ -97,6 +89,21 @@ async function api(caminho, { metodo = "GET", corpo, query, binario = false } = 
     if (resp.status === 429) msg += resp.headers.get("Retry-After") ? ` (aguarde ${resp.headers.get("Retry-After")} s)` : "";
     throw new ErroApi(msg, resp.status, json?.codigo, json?.referencia);
   }
+  return json;
+}
+
+// Funções do próprio Balcão (api/sessao e api/ligacao), que leem e gravam o ficheiro cifrado.
+async function balcao(caminho, metodo = "GET", corpo) {
+  let resp;
+  try {
+    resp = await fetch(caminho, {
+      method: metodo,
+      headers: corpo ? { "Content-Type": "application/json" } : {},
+      body: corpo ? JSON.stringify(corpo) : undefined,
+    });
+  } catch { throw new ErroApi("Não foi possível contactar o servidor do Balcão.", 0); }
+  const json = await resp.json().catch(() => null);
+  if (!resp.ok || !json) throw new ErroApi(json?.mensagem || `O servidor do Balcão não respondeu como esperado (HTTP ${resp.status}).`, resp.status);
   return json;
 }
 
@@ -136,29 +143,86 @@ async function carregarTiposDocumento() {
   }
 }
 
-$("#formLigacao").addEventListener("submit", async (e) => {
+function mostrarEntrada(entrou) {
+  $("#formEntrar").hidden = entrou;
+  $("#formLigacao").hidden = !entrou;
+}
+
+async function ligar() {
+  try {
+    const r = await testarLigacao();
+    $("#resLigacao").innerHTML =
+      mensagem("ok", `Ligado à empresa ${r.empresa.codigo} — ${r.empresa.nome.trim()} (moeda ${r.empresa.moedaBase}).`,
+        `Sistema: ${r.sistema} · Permissões: ${(r.permissoes || []).join(", ")}`);
+  } catch (err) {
+    estadoLigacao("erro", "Erro");
+    mostrarErro("#resLigacao", err);
+  }
+}
+
+function usarLigacao({ url, chave }) {
+  cfg.url = url;
+  cfg.chave = chave;
+  $("#apiUrl").value = url || "http://localhost:9010";
+  $("#apiChave").value = "";
+  $("#apiChave").required = !chave;
+  $("#apiChave").placeholder = chave ? "gravada (deixe vazio para manter)" : "";
+
+  // Versões anteriores guardavam a ligação no browser: propõe-na para gravar no ficheiro e só depois a apaga.
+  for (const [k, campo] of [["pva.url", "#apiUrl"], ["pva.chave", "#apiChave"]]) {
+    const antigo = sessionStorage.getItem(k) || localStorage.getItem(k);
+    if (chave) { sessionStorage.removeItem(k); localStorage.removeItem(k); }
+    else if (antigo) $(campo).value = antigo;
+  }
+}
+
+// Lê a ligação do ficheiro. Um endereço vindo de ?api= só é usado depois de confirmado em «Gravar e ligar»,
+// para que um link de terceiros não consiga receber a chave.
+let urlProposto = "";
+async function carregarLigacao() {
+  const ligacao = await balcao("/api/ligacao");
+  usarLigacao(ligacao);
+  $("#btnSair").hidden = ligacao.semSenha;
+  mostrarEntrada(true);
+  if (urlProposto && urlProposto !== cfg.url) {
+    $("#apiUrl").value = urlProposto;
+    $("#resLigacao").innerHTML = mensagem("aviso", `O link traz um novo endereço da API: ${urlProposto}`, "Se o reconhece, clique em «Gravar e ligar».");
+    return;
+  }
+  if (cfg.chave) await ligar();
+  else $("#resLigacao").innerHTML = mensagem("aviso", "Ainda não há ligação gravada. Indique o endereço e a chave.");
+}
+
+$("#formEntrar").addEventListener("submit", async (e) => {
   e.preventDefault();
-  cfg.url = $("#apiUrl").value.trim();
-  cfg.guardarChave($("#apiChave").value.trim(), $("#lembrarChave").checked);
   await ocupado(e.submitter, async () => {
     try {
-      const r = await testarLigacao();
-      $("#resLigacao").innerHTML =
-        mensagem("ok", `Ligado à empresa ${r.empresa.codigo} — ${r.empresa.nome.trim()} (moeda ${r.empresa.moedaBase}).`,
-          `Sistema: ${r.sistema} · Permissões: ${(r.permissoes || []).join(", ")}`);
-    } catch (err) {
-      estadoLigacao("erro", "Erro");
-      mostrarErro("#resLigacao", err);
-    }
+      await balcao("/api/sessao", "POST", { senha: $("#senhaBalcao").value });
+      $("#senhaBalcao").value = "";
+      $("#resLigacao").innerHTML = "";
+      await carregarLigacao();
+    } catch (err) { mostrarErro("#resLigacao", err); }
   });
 });
 
-$("#btnEsquecer").addEventListener("click", () => {
-  cfg.esquecerChave();
-  $("#apiChave").value = "";
-  $("#lembrarChave").checked = false;
-  estadoLigacao("desligado", "Desligado");
-  toast("Chave removida deste browser.");
+$("#formLigacao").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  await ocupado(e.submitter, async () => {
+    try {
+      usarLigacao(await balcao("/api/ligacao", "PUT", { url: $("#apiUrl").value.trim(), chave: $("#apiChave").value.trim() }));
+      urlProposto = "";
+    } catch (err) {
+      if (err.estado === 401) mostrarEntrada(false);
+      return mostrarErro("#resLigacao", err);
+    }
+    await ligar();
+  });
+});
+
+$("#btnSair").addEventListener("click", async () => {
+  try { await balcao("/api/sessao", "DELETE"); }
+  catch (err) { return mostrarErro("#resLigacao", err); }
+  location.reload(); // limpa a chave e os dados da memória
 });
 
 // ---------- Criar documento ----------
@@ -613,19 +677,15 @@ $("#formArtigo").addEventListener("submit", async (e) => {
 // ---------- Arranque ----------
 (function iniciar() {
   // ?api=https://xxxx.trycloudflare.com define o endereço da API (útil quando o túnel muda de endereço).
-  // A chave nunca vai no endereço: fica guardada neste browser.
+  // A chave nunca vai no endereço: está cifrada em ligacao.json.
   const params = new URLSearchParams(location.search);
   const apiParam = params.get("api");
   if (apiParam && /^https?:\/\//i.test(apiParam)) {
-    cfg.url = apiParam;
+    urlProposto = apiParam.replace(/\/+$/, "");
     params.delete("api");
     history.replaceState(null, "", location.pathname + (params.toString() ? "?" + params : "") + location.hash);
   }
 
-  $("#apiUrl").value = cfg.url || "http://localhost:9010";
-  $("#apiChave").value = cfg.chave;
-  // «Lembrar» ligado por omissão; desligado só se a chave estiver guardada apenas nesta sessão.
-  $("#lembrarChave").checked = !!localStorage.getItem("pva.chave") || !sessionStorage.getItem("pva.chave");
   for (const f of ["#formResumo", "#formExplorador"]) {
     $(`${f} [name="dataInicial"]`).value = inicioMes();
     $(`${f} [name="dataFinal"]`).value = hoje();
@@ -636,5 +696,9 @@ $("#formArtigo").addEventListener("submit", async (e) => {
 
   const vista = location.hash.substring(1);
   if (vista && $("#vista-" + vista)) irPara(vista);
-  if (cfg.url && cfg.chave) testarLigacao().catch(() => estadoLigacao("erro", "Erro"));
+  carregarLigacao().catch((err) => {
+    mostrarEntrada(false);
+    if (err.estado !== 401) mostrarErro("#resLigacao", err);
+    irPara("ligacao");
+  });
 })();
